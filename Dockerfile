@@ -24,6 +24,7 @@ USER saam
 FROM backend-base AS api
 COPY scripts/purge_case.py ./scripts/purge_case.py
 COPY scripts/registry.py ./scripts/registry.py
+COPY scripts/export_hw_vectors.py ./scripts/export_hw_vectors.py
 EXPOSE 8000
 CMD ["uvicorn", "saam.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*"]
 

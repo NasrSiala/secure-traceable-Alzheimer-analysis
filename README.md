@@ -654,6 +654,30 @@ pour les pannes et le parcours complet Fastify/contrat TypeScript avec
 sur un réseau Fabric déployé. La vérification des fichiers hors chaîne
 reste à T4.1.
 
+## Export des vecteurs de co-vérification — T3.22
+
+Depuis la racine du dépôt, utiliser l'image API reconstruite et un cas
+terminé qui possède ses sept ancrages Fabric et ses deux tableaux FIR.
+Le script demande le mot de passe du compte administrateur.
+
+```sh
+mkdir -p hw/vectors/cases
+docker compose run --rm --no-deps \
+  -v "$PWD/hw/vectors/cases:/app/hw/vectors/cases" \
+  api python scripts/export_hw_vectors.py --admin-email ADMIN_EMAIL --case CASE-UUID
+```
+
+Le dossier monté doit être accessible en écriture à l'utilisateur de
+l'image API (UID 1000 sous Linux). Pour une exécution hors conteneur, le
+script utilise les variables d'environnement de l'API, notamment
+`DATABASE_URL_API`, `JWT_SECRET`, les paramètres de stockage et ceux de la
+passerelle avec l'identité `verifier`.
+
+Chaque export est créé sous `hw/vectors/cases/<case_ref>/`. Il contient les
+sept manifestes JCS et les fichiers `fir_input.npy` et `fir_stage.npy` vérifiés
+contre l'empreinte Fabric du manifeste `processed`. Ces fichiers déchiffrés
+sont ignorés par Git et doivent être supprimés après usage.
+
 ## Validation du pipeline intégré — T3.17
 
 Après intégration de T3.12, démarrer la pile de test avec les agents réels,
