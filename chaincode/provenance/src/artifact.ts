@@ -28,7 +28,7 @@ const CLIENT_FIELDS = new Set<string>([
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CASE_ID = /^CASE-[0-9a-f-]{36}$/;
-const SHA256 = /^[0-9a-f]{64}$/;
+export const SHA256 = /^[0-9a-f]{64}$/;
 const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?Z$/;
 
 export interface ArtifactRecord {
@@ -55,11 +55,11 @@ export interface CallerIdentity {
   agent: string | null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function requireString(value: unknown, field: string): string {
+export function requireString(value: unknown, field: string): string {
   if (typeof value !== "string") {
     fail("SCHEMA", `${field} must be a string`);
   }
@@ -70,6 +70,14 @@ export function requireUuid(value: unknown, field: string): string {
   const text = requireString(value, field);
   if (!UUID.test(text)) {
     fail("SCHEMA", `${field} must be a lowercase uuid`);
+  }
+  return text;
+}
+
+export function requireCaseId(value: unknown): string {
+  const text = requireString(value, "caseId");
+  if (!CASE_ID.test(text)) {
+    fail("SCHEMA", "caseId must match CASE- and 36 lowercase hex or hyphen characters");
   }
   return text;
 }
@@ -126,10 +134,7 @@ export function parseClientArtifact(json: string): Omit<
   }
 
   const artifactId = requireUuid(parsed.artifactId, "artifactId");
-  const caseId = requireString(parsed.caseId, "caseId");
-  if (!CASE_ID.test(caseId)) {
-    fail("SCHEMA", "caseId must match CASE- and 36 lowercase hex or hyphen characters");
-  }
+  const caseId = requireCaseId(parsed.caseId);
   const artifactType = requireString(parsed.artifactType, "artifactType");
   if (!ARTIFACT_TYPE_SET.has(artifactType)) {
     fail("SCHEMA", "artifactType is not in the artifact_type list");
