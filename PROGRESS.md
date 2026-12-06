@@ -48,6 +48,15 @@ Suite de specs : v2.1.4 (2026-11-09). Mettre à jour à la fin de chaque tâche.
 - **Bloquants :** noms de I, B, F ; voir `docs/specs/review.md`.
 - **Point hebdomadaire :** vendredi 13/11, 20/11, 27/11 — ce fichier à jour, y compris « rien fait » (A-02.5).
 
+## Avancement - Role I (2026-11-15)
+
+| Tache | Avancement | Verification / reserve |
+|---|---|---|
+| T2.10 - FIR fixe | Generation de 111 coefficients Q1.15, filtre multi-lead bit-exact et 13 tests | Regeneration deterministe verifiee. Attenuation quantifiee : 52.4227 dB, sous la cible NFR-21 de 60 dB. SNR global mesure : 55.825 dB sur cinq ECG. Identifiant provisoire `b6d7a73a`, en attente de `saam.hashing`. |
+| T2.11 - Vecteurs PTB-XL | Cinq enregistrements `records500` du fold 10 prepares dans `hw/vectors/ptbxl/records500/00000/` | Fichiers `.dat` et `.hea`, checksums et chargement WFDB verifies. Attribution CC BY 4.0 presente. Verification officielle `ml/data.py --check-hw-vectors` non executee : script absent localement. |
+| T2.12 - Preparation ECG | `saam/dsp/prepare.py` implemente et teste | ECG PTB-XL reel ECG 1 valide. Sorties : `[12,5000]`, `[12,1011]`, `[12,1000]`. Politique stricte : rejet des echantillons invalides, sans interpolation. 14 tests dedies. |
+| Suite de tests | Verification globale effectuee | 112 passed, 1 skipped, 9 deselected. `git diff --check` reussi. |
+
 ## Fait
 
 | Tâche | Date | Preuve (commande / lien) |
@@ -162,6 +171,9 @@ Le rôle B de l'utilisateur est confirmé dans ce chat. Son nom et ceux de I/F r
 | 2026-11-16 | `scripts/test-l.sh --fabric` de l09 : 2 échecs d'infrastructure dans l'enrôlement (`fabric/enroll-identities.sh`) : un dépassement de 900 s (`test_case_history.py`) et `npm ECONNREFUSED` vers le registre pendant la reconstruction du chaincode (`test_gateway_ledger_routes.py`). Aucun lien avec l09 (les 11 tests de `tests/integrity` ont passé). Repassés seuls : 2 passed en 842 s. Deuxième suite d'affilée (l08 : `npm ECONNRESET`) où l'accès npm du conteneur de build coupe : la suite complète prend 80 min. | T2.9 | transitoire ; si cela revient, installer les dépendances du chaincode une fois et réutiliser le volume |
 | 2026-11-16 | T1.9 sans carte : (1) fichiers de carte Digilent `zybo-z7-10` absents de `E:\AMDDesignTools` (seulement les cartes AMD) et `hw/SAAM/SAAM.xpr` créé sans `BoardPart` : `build.tcl` le refuse volontairement, car un PS7 sans préréglage DDR/MIO ne démarre pas sur la carte ; (2) aucune carte ni port série branchés, `pyserial` absent ; (3) `build_app.py` n'a jamais tourné : `vitis.create_client()` échoue deux fois sur « 'utf-8' codec can't decode byte 0x8a » (sortie du serveur Vitis sur un poste Windows en français ; `PYTHONUTF8` et `-Dfile.encoding` sans effet), arrêt après deux échecs ; (4) rapport d'implémentation de l'utilisateur : 66 avertissements critiques TIMING-17 (« clock pin … not reached by a timing clock ») sur exactement les 66 registres de `axil_reg_bringup`, puissance 9,597 W et température de jonction dépassée : le design implémenté était le registre seul comme module du haut, sans PS7 ni horloge ; le vrai `bringup_wrapper` n'a aucun de ces défauts (voir Fait) ; il faut implémenter `bringup_wrapper` (ce que fait `build.tcl`), jamais le registre seul. | T1.9 | ouvert : carte, fichiers de carte, `pyserial` et poste Vitis en anglais ou en UTF-8 à fournir |
 | 2026-11-17 | T3.18 (1/2) : GHDL et cocotb absents du poste (pas dans le PATH, pas de paquet) ; téléchargement non fait, car l'utilisateur a demandé de travailler avec Vivado. Donc `hw/sim/test_sha256.py` et `hw/sim/cocotb.mk` (noms de variables cocotb 1.9 et 2.x, `--std=08` pour GHDL) n'ont jamais tourné : à lancer sur un poste avec GHDL et cocotb avant de compter sur eux. Dernière exécution complète de `./scripts/test-l.sh --fabric` : non refaite pour l11 (aucun fichier Fabric touché). | T3.18 | ouvert : poste avec GHDL et cocotb, job `hw-sim` de B (T1.10) |
+
+| T2.10 | Attenuation FIR quantifiee de 52.4227 dB, inferieure a la cible NFR-21 de 60 dB. Mesures realisees sur cinq ECG ; arbitrage requis avant toute modification des coefficients. |
+| T2.10/T2.12 | API partagee `saam.hashing` absente. L'identifiant `b6d7a73a` est provisoire et ne doit pas etre considere comme conforme au contrat officiel tant que l'API commune n'est pas disponible. |
 
 ## Trouvé, non construit
 
