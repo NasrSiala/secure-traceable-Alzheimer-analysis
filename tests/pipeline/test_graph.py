@@ -98,6 +98,40 @@ def test_seven_nodes_seven_anchored_artifacts_and_logs(pipeline):
     assert cases.get_case(case_id)["decision"] == "revision_requise"
 
 
+def test_existing_queued_case_is_pseudonymized_before_recording(pipeline):
+    cases, uploads, tools, ledger, case_id = pipeline
+    uploads.stage(
+        case_id,
+        {
+            "ecg.csv": ("text/csv", csv_bytes()),
+            "report.txt": (
+                "text/plain",
+                b"Patient Name: Camille Exemple\nRythme sinusal.",
+            ),
+        },
+        {"ecg_format": "csv", "sampling_hz": 100, "has_report": True},
+    )
+    runner = GraphRunner(cases, uploads, tools)
+    try:
+        result = runner.run(cases.claim_job("worker-one"))
+    finally:
+        runner.close()
+
+    assert result["status"] == "termine"
+    original = tools["ingestion"]
+    artifact_id = result["artifacts"]["ingestion"]
+    assert original.read(artifact_id, "report.txt").decode() == (
+        "Patient Name: [ANONYMISÉ]\nRythme sinusal."
+    )
+    assert original.read_manifest(artifact_id)["metadata"] == {
+        "ecg_format": "csv",
+        "sampling_hz": 100,
+        "removed_fields": ["report_identifiers"],
+    }
+    assert "Camille Exemple" not in str(ledger.records)
+    assert "Camille Exemple" not in str(list_for_case(cases.database_url, case_id))
+
+
 @pytest.mark.parametrize("failed_step", STAGES)
 def test_any_agent_error_produces_an_anchored_rejection(pipeline, failed_step):
     cases, uploads, tools, ledger, case_id = pipeline

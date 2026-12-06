@@ -106,6 +106,56 @@ def test_wfdb_pair_is_validated_and_references_are_regenerated(cases_client):
     assert files["ecg.dat"][1] == b"\x00\x01" * 12 * 5000
 
 
+def test_two_submissions_store_independent_pseudonymized_cases(cases_client):
+    client, staging, _ = cases_client
+    authorization = headers(client)
+    hea = (
+        "test_record 12 500 5000 12:34:56 15/08/1974\n"
+        + "test_record.dat 16 1000/mV 16 0 0 0 0 I\n" * 12
+        + "# Patient Name: Camille Exemple\n# Patient ID: TEST-PERSON-99\n"
+    )
+    ecg = [
+        ("ecg_files[]", ("test_record.hea", hea.encode(), "text/plain")),
+        (
+            "ecg_files[]",
+            ("test_record.dat", b"\x00\x01" * 60000, "application/octet-stream"),
+        ),
+    ]
+    report = "ECG de Camille Exemple.\nDate de naissance: 15/08/1974."
+    created = [
+        submit(client, authorization, data={"report_text": report}, files=ecg),
+        submit(
+            client,
+            authorization,
+            data={},
+            files=[
+                *ecg,
+                ("report_file", ("source.txt", report.encode(), "text/plain")),
+            ],
+        ),
+    ]
+
+    ids = set()
+    for response in created:
+        assert response.status_code == 202
+        case = response.json()
+        ids.add(case["id"])
+        assert case["case_ref"] == "CASE-" + case["id"]
+        metadata, files = staging.read(case["id"])
+        assert set(files) == {"ecg.hea", "ecg.dat", "report.txt"}
+        for private in (
+            "Camille Exemple",
+            "15/08/1974",
+            "TEST-PERSON-99",
+            "test_record",
+        ):
+            assert private.encode() not in files["ecg.hea"][1]
+            assert private.encode() not in files["report.txt"][1]
+        assert "[ANONYMISÉ]" in files["report.txt"][1].decode()
+        assert "report_identifiers" in metadata["removed_fields"]
+    assert len(ids) == 2
+
+
 @pytest.mark.parametrize(
     "rate,message",
     [

@@ -48,6 +48,13 @@ Suite de specs : v2.1.4 (2026-11-09). Mettre à jour à la fin de chaque tâche.
 - **Bloquants :** noms de I, B, F ; voir `docs/specs/review.md`.
 - **Point hebdomadaire :** vendredi 13/11, 20/11, 27/11 — ce fichier à jour, y compris « rien fait » (A-02.5).
 
+## Suivi du rôle I — 2026-12-06
+
+- **T3.6 — ingestion.** Pseudonymisation des en-têtes WFDB et des noms détectés dans le rapport avant le transit chiffré. Le worker applique le même traitement aux dépôts existants avant de produire l'artefact `original`. Deux soumissions de la même fixture reçoivent deux UUID de cas distincts (AC-02.1–02.3).
+- **Vérification T3.6.** 45 tests ciblés passent avec PostgreSQL. Régression sur Python 3.11.18 : 1 011 tests réussis, 14 ignorés et 24 désélectionnés par le réglage habituel. Ruff, mypy, les contrôles d'architecture et les lints TypeScript passent. Jest : 186 tests du chaincode et 216 de la passerelle avec le chemin relatif `**/dist-test/test/**/*.test.js` (le chemin absolu du worktree n'est pas reconnu sous Windows). Simulation GHDL/cocotb : 2 réussis.
+- **T2.10 / NFR-21.** Référence retenue pour l'alignement logiciel et matériel : `ca0e824c` (somme des valeurs absolues des 111 coefficients Q1.15 = 62 379). Sur cinq ECG publics du fold 10 : ondulation 0,3793 dB, atténuation 52,6076 dB et RSB global 55,8241 dB pour une cible de 60 dB. Mesure sur les 1 011 sorties de chaque dérivation, par comparaison au FIR flottant utilisant les mêmes coefficients. Le générateur de la branche matérielle reproduit le JSON et le VHDL à l'octet près. L'issue reste à publier : 403 via le connecteur et authentification requise dans le navigateur.
+- **T3.7.** La préparation du pipeline doit utiliser `ca0e824c`. Les mesures historiques du CNN (macro ROC AUC de 0,878077 sur le fold 10) concernent la préparation avec `b6d7a73a`. Réentraîner et réévaluer après l'alignement de la préparation.
+
 ## Fait
 
 | Tâche | Date | Preuve (commande / lien) |
