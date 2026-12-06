@@ -36,6 +36,13 @@ BUILD_FIR := $(SIM_DIR)/build/xsim-fir
 BUILD_FIR_EXT := $(SIM_DIR)/build/xsim-fir-ext
 BUILD_SHA_AXI := $(SIM_DIR)/build/xsim-sha-axi
 BUILD_FIR_AXI := $(SIM_DIR)/build/xsim-fir-axi
+TEST ?= sha256
+ROOT := $(abspath ../..)
+
+SIM_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+CORE    := $(SIM_DIR)/../rtl/sha256_core.vhd
+TB      := $(SIM_DIR)/sha256_core_tb.vhd
+BUILD   := $(SIM_DIR)/build/xsim
 
 ifeq ($(OS),Windows_NT)
   BAT := .bat
@@ -78,6 +85,7 @@ cocotb:
 	@$(MAKE) -f $(SIM_DIR)/cocotb.mk TOPLEVEL=fir_decim MODULE=test_fir
 	@$(MAKE) -f $(SIM_DIR)/cocotb.mk TOPLEVEL=sha256_axi MODULE=test_sha256_axi
 	@$(MAKE) -f $(SIM_DIR)/cocotb.mk TOPLEVEL=fir_axi MODULE=test_fir_axi
+	@cd "$(ROOT)" && uv run --locked $(MAKE) -f $(SIM_DIR)/cocotb.mk TEST="$(TEST)"
 
 xsim:
 	mkdir -p $(BUILD)
