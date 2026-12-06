@@ -136,7 +136,8 @@ def test_the_vhdl_testbench_names_the_fips_messages_and_its_verdict() -> None:
 def test_the_cocotb_bench_covers_the_required_messages_without_a_second_sha256() -> (
     None
 ):
-    assert "import hashlib" in BENCH
+    assert "from saam.hashing import file_hash" in BENCH
+    assert "import hashlib" not in BENCH
     assert BENCH.count("@cocotb.test") >= 6
     for needle in (
         "abc",

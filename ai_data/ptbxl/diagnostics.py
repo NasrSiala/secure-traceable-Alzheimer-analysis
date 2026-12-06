@@ -1,9 +1,8 @@
-﻿"""Diagnostic label aggregation for PTB-XL."""
+"""Diagnostic label aggregation for PTB-XL."""
 
 from collections import Counter
 
 import pandas as pd
-
 
 DIAGNOSTIC_CLASSES = ("NORM", "MI", "STTC", "CD", "HYP")
 
@@ -19,9 +18,7 @@ def summarize_diagnostics(metadata, statements, splits):
     missing = required_statement_columns.difference(statements.columns)
 
     if missing:
-        raise ValueError(
-            f"Missing statement columns: {sorted(missing)}"
-        )
+        raise ValueError(f"Missing statement columns: {sorted(missing)}")
 
     diagnostic_statements = statements[
         (pd.to_numeric(statements["diagnostic"], errors="coerce") == 1)
@@ -58,13 +55,15 @@ def summarize_diagnostics(metadata, statements, splits):
         total_ecgs = len(split_metadata)
 
         for diagnostic_class in DIAGNOSTIC_CLASSES:
-            results.append({
-                "split": split_name,
-                "total_ecgs": total_ecgs,
-                "labeled_ecgs": labeled_ecgs,
-                "unlabeled_ecgs": total_ecgs - labeled_ecgs,
-                "diagnostic_class": diagnostic_class,
-                "class_count": class_counts[diagnostic_class],
-            })
+            results.append(
+                {
+                    "split": split_name,
+                    "total_ecgs": total_ecgs,
+                    "labeled_ecgs": labeled_ecgs,
+                    "unlabeled_ecgs": total_ecgs - labeled_ecgs,
+                    "diagnostic_class": diagnostic_class,
+                    "class_count": class_counts[diagnostic_class],
+                }
+            )
 
     return pd.DataFrame(results)

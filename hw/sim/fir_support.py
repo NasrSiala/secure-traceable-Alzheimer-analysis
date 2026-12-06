@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from saam.dsp.fir_fixed import coef_id, filter_decimate
+from saam.dsp.fir_fixed import coef_id, filter_decimate  # noqa: E402
 
 SEED = 0x46495231
 SIGNAL_COUNT = 20

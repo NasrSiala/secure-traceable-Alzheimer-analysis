@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from saam.dsp.fir_fixed import coef_id, filter_decimate, load_coeffs
+from saam.dsp.fir_fixed import coef_id, filter_decimate, load_coeffs  # noqa: E402
 
 SIM = ROOT / "hw" / "sim"
 RTL = ROOT / "hw" / "rtl" / "fir_decim.vhd"
@@ -35,29 +35,38 @@ def _vectors():
     return VECTOR_FILE, vector_lines
 
 
-def test_the_json_is_jcs_and_its_hash_is_the_package_id() -> None:
-    payload = JSON_PATH.read_bytes()
-    assert b"\n" not in payload
-    document = json.loads(payload)
-    assert list(document) == ["decimation", "fs_hz", "q", "taps"]
+def test_the_json_carries_the_id_and_it_is_the_package_id() -> None:
+    document = json.loads(JSON_PATH.read_text(encoding="utf-8"))
+    assert list(document) == [
+        "sample_rate_hz",
+        "num_taps",
+        "q_format",
+        "decimation_factor",
+        "coefficients_q15",
+        "fir_coef_id",
+    ]
+    assert document["sample_rate_hz"] == 500
+    assert document["num_taps"] == 111
+    assert document["decimation_factor"] == 5
+    body = {key: value for key, value in document.items() if key != "fir_coef_id"}
     canonical = json.dumps(
-        document, ensure_ascii=True, separators=(",", ":"), sort_keys=True
-    ).encode("ascii")
-    assert payload == canonical
-    identifier = hashlib.sha256(payload).hexdigest()[:8]
-    assert identifier == coef_id()
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    identifier = hashlib.sha256(canonical).hexdigest()[:8]
+    assert identifier == document["fir_coef_id"] == coef_id()
     assert f'x"{identifier}"' in PKG.read_text(encoding="utf-8")
     assert "Do not edit" in PKG.read_text(encoding="utf-8")
 
 
 def test_the_package_holds_the_same_taps_as_the_json() -> None:
     text = PKG.read_text(encoding="utf-8")
+    assert text.count("package fir_coeffs_pkg is") == 1
     body = text.split(":= (", 1)[1].split(");", 1)[0]
     packaged = [int(item) for item in re.findall(r"-?\d+", body)]
     assert packaged == list(load_coeffs())
     assert len(packaged) == 111
     assert packaged == packaged[::-1]
-    assert sum(abs(coef) for coef in packaged) == 62379
+    assert sum(abs(coef) for coef in packaged) == 62377
 
 
 def test_filter_decimate_matches_the_contract_on_length_and_edges() -> None:

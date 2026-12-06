@@ -1,10 +1,9 @@
-﻿"""Medical report pseudonymization utilities."""
+"""Medical report pseudonymization utilities."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-
 
 ANONYMIZED = "[ANONYMISÉ]"
 

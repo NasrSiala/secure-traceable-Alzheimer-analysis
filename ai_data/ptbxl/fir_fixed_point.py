@@ -1,4 +1,4 @@
-﻿import numpy as np
+import numpy as np
 
 Q15_FRACTIONAL_BITS = 15
 Q15_SCALE = 1 << Q15_FRACTIONAL_BITS
@@ -41,9 +41,7 @@ def fir_fixed_point_reference(samples, coefficients_q15):
         raise ValueError("samples must be a one-dimensional array")
 
     if coefficients.ndim != 1 or len(coefficients) == 0:
-        raise ValueError(
-            "coefficients_q15 must be a non-empty one-dimensional array"
-        )
+        raise ValueError("coefficients_q15 must be a non-empty one-dimensional array")
 
     if not np.issubdtype(samples.dtype, np.integer):
         raise TypeError("samples must contain integers")
@@ -57,15 +55,10 @@ def fir_fixed_point_reference(samples, coefficients_q15):
     if np.any(coefficients < INT16_MIN) or np.any(coefficients > INT16_MAX):
         raise ValueError("coefficients must fit in signed int16")
 
-    accumulator_bound = (
-        (INT16_MAX + 1)
-        * sum(abs(int(c)) for c in coefficients)
-    )
+    accumulator_bound = (INT16_MAX + 1) * sum(abs(int(c)) for c in coefficients)
 
     if accumulator_bound > INT64_MAX - Q15_ROUNDING:
-        raise OverflowError(
-            "FIR coefficients may overflow a signed int64 accumulator"
-        )
+        raise OverflowError("FIR coefficients may overflow a signed int64 accumulator")
 
     if len(samples) == 0:
         return np.empty(0, dtype=np.int16)
@@ -73,10 +66,8 @@ def fir_fixed_point_reference(samples, coefficients_q15):
     # Integer convolution. The first len(samples) values implement
     # causal filtering with zero initial history.
     accumulated = np.convolve(
-        samples.astype(np.int64),
-        coefficients.astype(np.int64),
-        mode="full"
-    )[:len(samples)]
+        samples.astype(np.int64), coefficients.astype(np.int64), mode="full"
+    )[: len(samples)]
 
     # Exact signed rounding, with halfway cases away from zero.
     rounded = np.empty_like(accumulated)
@@ -84,17 +75,9 @@ def fir_fixed_point_reference(samples, coefficients_q15):
     positive = accumulated >= 0
     negative = ~positive
 
-    rounded[positive] = (
-        accumulated[positive] + Q15_ROUNDING
-    ) // Q15_SCALE
+    rounded[positive] = (accumulated[positive] + Q15_ROUNDING) // Q15_SCALE
 
-    rounded[negative] = -(
-        (-accumulated[negative] + Q15_ROUNDING) // Q15_SCALE
-    )
+    rounded[negative] = -((-accumulated[negative] + Q15_ROUNDING) // Q15_SCALE)
 
     # Saturate before conversion to int16.
-    return np.clip(
-        rounded,
-        INT16_MIN,
-        INT16_MAX
-    ).astype(np.int16)
+    return np.clip(rounded, INT16_MIN, INT16_MAX).astype(np.int16)

@@ -85,6 +85,29 @@ avec Git Bash et Node disponibles. Les options `--fabric` et `--board` demandent
 respectivement le réseau Fabric et la carte. Docker est requis par les tests
 PostgreSQL isolés de T1.11 et peut aussi fournir Node et GHDL sous Windows.
 
+## Interface web
+
+`frontend/` (React, Vite, TypeScript, Tailwind) appelle l'API `/api/v1` : connexion
+par e-mail et mot de passe (jeton d'accès en mémoire, cookie refresh HttpOnly),
+liste et détail des cas, téléversement multipart `ecg_files[]`, historique de
+provenance, journal des agents et vérification d'intégrité. Le détail d'un cas
+s'actualise toutes les 3 s tant que le worker le traite. Il n'y a pas de route
+d'administration des comptes : les comptes viennent de `scripts/seed.py`.
+L'altération de démonstration se fait hors de l'interface, avec `scripts/tamper.py`.
+
+Le cookie de session est `Secure` : utiliser le nginx de la pile (`https://localhost`).
+Pour le développement, `npm run dev` proxifie `/api` vers `http://localhost:8000`.
+
+```powershell
+npm ci --prefix frontend
+npm run lint --prefix frontend
+npm test --prefix frontend
+npm run build --prefix frontend
+```
+
+L'image nginx (`--target frontend`) construit le bundle dans une étape Node
+puis ne sert que `dist/`.
+
 ## Hachage des artefacts
 
 Le stockage `saam.storage.ArtifactStore` (T3.2) chiffre chaque fichier avec

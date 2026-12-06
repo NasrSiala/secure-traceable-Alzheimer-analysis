@@ -1,4 +1,4 @@
-﻿"""ECG preprocessing for the PTB-XL CNN pipeline."""
+"""ECG preprocessing for the PTB-XL CNN pipeline."""
 
 from pathlib import Path
 
@@ -7,11 +7,8 @@ import pandas as pd
 
 from ai_data.ptbxl.fir_fixed_point import fir_fixed_point_reference
 
-
 DEFAULT_COEFFICIENTS = (
-    Path(__file__).resolve().parents[1]
-    / "config"
-    / "fir_coefficients_q15.csv"
+    Path(__file__).resolve().parents[1] / "config" / "fir_coefficients_q15.csv"
 )
 
 EXPECTED_LEADS = 12
@@ -38,18 +35,14 @@ class ECGPreprocessor:
 
         coefficients_path = Path(coefficients_path)
         if not coefficients_path.is_file():
-            raise FileNotFoundError(
-                f"FIR coefficients not found: {coefficients_path}"
-            )
+            raise FileNotFoundError(f"FIR coefficients not found: {coefficients_path}")
 
         table = pd.read_csv(coefficients_path)
 
         required = {"coefficient_q15"}
         missing = required.difference(table.columns)
         if missing:
-            raise ValueError(
-                f"Missing FIR coefficient columns: {sorted(missing)}"
-            )
+            raise ValueError(f"Missing FIR coefficient columns: {sorted(missing)}")
 
         coefficients = table["coefficient_q15"].to_numpy()
 
@@ -83,8 +76,7 @@ class ECGPreprocessor:
 
         if signal.shape[1] != self.expected_leads:
             raise ValueError(
-                f"Expected {self.expected_leads} leads, "
-                f"received {signal.shape[1]}."
+                f"Expected {self.expected_leads} leads, received {signal.shape[1]}."
             )
 
         if not np.all(np.isfinite(signal)):
@@ -96,9 +88,7 @@ class ECGPreprocessor:
             raise ValueError("Cannot normalize an all-zero ECG signal.")
 
         # Global scaling preserves relative amplitudes between leads.
-        quantized = np.rint(
-            signal / scale * 32767.0
-        ).astype(np.int16)
+        quantized = np.rint(signal / scale * 32767.0).astype(np.int16)
 
         # Reflect the signal at both boundaries to reduce zero-padding
         # artifacts while preserving the original Q1.15 FIR coefficients.
@@ -109,17 +99,19 @@ class ECGPreprocessor:
             mode="reflect",
         )
 
-        filtered = np.column_stack([
-            fir_fixed_point_reference(
-                padded[:, lead],
-                self.coefficients_q15,
-            )
-            for lead in range(self.expected_leads)
-        ])
+        filtered = np.column_stack(
+            [
+                fir_fixed_point_reference(
+                    padded[:, lead],
+                    self.coefficients_q15,
+                )
+                for lead in range(self.expected_leads)
+            ]
+        )
 
         # Remove the left reflection padding and compensate FIR delay.
         start = 2 * delay
-        aligned = filtered[start:start + signal.shape[0], :]
+        aligned = filtered[start : start + signal.shape[0], :]
 
         if aligned.shape != signal.shape:
             raise RuntimeError("Unexpected ECG output shape after FIR alignment.")

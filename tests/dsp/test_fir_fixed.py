@@ -1,22 +1,22 @@
-﻿import json
+import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from saam.dsp.fir_fixed import (
+    coef_id,
+    filter_decimate,
     fir_fixed_point_decimated,
     fir_fixed_point_multilead,
+    load_coeffs,
     round_shift_q15,
     saturate_int16,
 )
 
-
 ROOT = Path(__file__).resolve().parents[2]
 
-with (ROOT / "saam" / "dsp" / "fir_coeffs.json").open(
-    encoding="utf-8"
-) as file:
+with (ROOT / "saam" / "dsp" / "fir_coeffs.json").open(encoding="utf-8") as file:
     COEFFICIENTS = np.array(
         json.load(file)["coefficients_q15"],
         dtype=np.int16,
@@ -109,9 +109,7 @@ def test_rejects_wrong_multilead_shape():
 
 def test_filter_matches_independent_reference_equation():
     rng = np.random.default_rng(2026)
-    signal = rng.integers(
-        -32768, 32768, size=5000, dtype=np.int16
-    )
+    signal = rng.integers(-32768, 32768, size=5000, dtype=np.int16)
 
     result = fir_fixed_point_decimated(signal, COEFFICIENTS)
 
@@ -137,15 +135,38 @@ def test_filter_applies_real_output_saturation():
     positive_signal = np.full(5000, 32767, dtype=np.int16)
     negative_signal = np.full(5000, -32768, dtype=np.int16)
 
-    positive_result = fir_fixed_point_decimated(
-        positive_signal, COEFFICIENTS
-    )
-    negative_result = fir_fixed_point_decimated(
-        negative_signal, COEFFICIENTS
-    )
+    positive_result = fir_fixed_point_decimated(positive_signal, COEFFICIENTS)
+    negative_result = fir_fixed_point_decimated(negative_signal, COEFFICIENTS)
 
     # After 110 input samples, the complete FIR history is filled.
     # Before the end padding starts affecting the window, saturation
     # must occur for both positive and negative full-scale inputs.
     assert np.all(positive_result[22:1000] == 32767)
     assert np.all(negative_result[22:1000] == -32768)
+
+
+def test_if06_api_exposes_the_json_coefficients_and_id():
+    assert list(load_coeffs()) == COEFFICIENTS.tolist()
+    with (ROOT / "saam" / "dsp" / "fir_coeffs.json").open(encoding="utf-8") as file:
+        assert coef_id() == json.load(file)["fir_coef_id"]
+
+
+def test_if06_filter_decimate_matches_the_reference_on_pipeline_input():
+    rng = np.random.default_rng(7)
+    signal = rng.integers(-32768, 32768, size=5000, dtype=np.int16)
+
+    padded = [int(value) for value in signal] + [0] * 55
+
+    assert (
+        filter_decimate(padded)
+        == fir_fixed_point_decimated(signal, COEFFICIENTS).tolist()
+    )
+
+
+def test_if06_filter_decimate_edges_and_validation():
+    assert filter_decimate([]) == []
+    assert len(filter_decimate([0] * 5055)) == 1011
+    with pytest.raises(ValueError):
+        filter_decimate([32768])
+    with pytest.raises(ValueError):
+        filter_decimate([True])  # type: ignore[list-item]

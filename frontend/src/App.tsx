@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TopNav } from './components/C-top-nav';
 
@@ -17,10 +17,15 @@ import { AboutScreen } from './screens/S-12-About';
 
 // Protected layout with TopNav
 const AppLayout: React.FC = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, ready } = useAuth();
+  const location = useLocation();
+
+  if (!ready) {
+    return <div className="p-16 text-center text-text-muted">Restauration de la session...</div>;
+  }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
   return (

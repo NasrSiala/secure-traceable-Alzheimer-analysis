@@ -6,7 +6,6 @@ import io
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -14,10 +13,19 @@ import wfdb
 
 from saam.agents.redaction import sanitize_report as redact_report
 
-
 LEADS = (
-    "I", "II", "III", "AVR", "AVL", "AVF",
-    "V1", "V2", "V3", "V4", "V5", "V6",
+    "I",
+    "II",
+    "III",
+    "AVR",
+    "AVL",
+    "AVF",
+    "V1",
+    "V2",
+    "V3",
+    "V4",
+    "V5",
+    "V6",
 )
 
 CASE_ID_PATTERN = re.compile(r"^CASE-[0-9a-fA-F-]{36}$")
@@ -42,7 +50,7 @@ class IngestionResult:
     leads: tuple[str, ...]
     units: tuple[str, ...]
     files: dict[str, bytes]
-    report_text: Optional[str]
+    report_text: str | None
     source_format: str
 
 
@@ -52,11 +60,10 @@ def validate_case_id(case_id: str) -> None:
 
 
 def sanitize_report(
-    report_text: Optional[str],
+    report_text: str | None,
     known_names: tuple[str, ...] = (),
-) -> Optional[str]:
+) -> str | None:
     return redact_report(report_text, known_names)
-
 
 
 def validate_signal(signal: np.ndarray, leads: tuple[str, ...]) -> None:
@@ -76,7 +83,9 @@ def validate_signal(signal: np.ndarray, leads: tuple[str, ...]) -> None:
         raise ValueError("ECG contains non-finite samples.")
 
 
-def read_wfdb(header_path: Path, case_id: str):
+def read_wfdb(
+    header_path: Path, case_id: str
+) -> tuple[np.ndarray, float, tuple[str, ...], tuple[str, ...], dict[str, bytes]]:
     if header_path.suffix.lower() != ".hea":
         raise ValueError("WFDB input must be a .hea file.")
 
@@ -141,14 +150,14 @@ def read_wfdb(header_path: Path, case_id: str):
         fields[0] = data_mapping[original_name]
         new_lines.append(" ".join(fields))
 
-    output_files[f"{record_name}.hea"] = (
-        "\n".join(new_lines) + "\n"
-    ).encode("ascii")
+    output_files[f"{record_name}.hea"] = ("\n".join(new_lines) + "\n").encode("ascii")
 
     return signal, float(record.fs), leads, units, output_files
 
 
-def read_csv(csv_path: Path, sampling_rate: float, case_id: str):
+def read_csv(
+    csv_path: Path, sampling_rate: float, case_id: str
+) -> tuple[np.ndarray, float, tuple[str, ...], tuple[str, ...], dict[str, bytes]]:
     if not csv_path.is_file():
         raise FileNotFoundError(csv_path)
 
@@ -194,8 +203,8 @@ def read_csv(csv_path: Path, sampling_rate: float, case_id: str):
 def ingest_ecg(
     ecg_path: str | Path,
     case_id: str,
-    csv_sampling_rate: Optional[float] = None,
-    report_text: Optional[str] = None,
+    csv_sampling_rate: float | None = None,
+    report_text: str | None = None,
     known_names: tuple[str, ...] = (),
 ) -> IngestionResult:
     validate_case_id(case_id)
@@ -209,9 +218,7 @@ def ingest_ecg(
         if csv_sampling_rate is None:
             raise ValueError("csv_sampling_rate is required for CSV input.")
 
-        signal, rate, leads, units, files = read_csv(
-            path, csv_sampling_rate, case_id
-        )
+        signal, rate, leads, units, files = read_csv(path, csv_sampling_rate, case_id)
         source_format = "CSV"
 
     else:

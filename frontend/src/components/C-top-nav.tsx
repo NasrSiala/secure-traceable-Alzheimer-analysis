@@ -2,10 +2,9 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { HeartPulse, Link as LinkIcon, Shield, User as UserIcon, LogOut, Info, PlusCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { UserRole } from '../types';
 
 export const TopNav: React.FC = () => {
-  const { user, role, switchRole, logout } = useAuth();
+  const { user, role, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -97,21 +96,6 @@ export const TopNav: React.FC = () => {
 
         {/* Right side controls: Role Switcher & User session */}
         <div className="flex items-center gap-3">
-          {/* Role switcher for live presentation demo */}
-          <div className="flex items-center gap-1.5 bg-background border border-border px-2 py-1 rounded text-xs">
-            <span className="text-text-muted text-[11px] font-medium hidden sm:inline">Rôle actif :</span>
-            <select
-              value={role}
-              onChange={(e) => switchRole(e.target.value as UserRole)}
-              className="bg-transparent font-semibold text-primary focus:outline-none cursor-pointer"
-              title="Changer de rôle pour tester les droits d'accès"
-            >
-              <option value="operator">Opérateur (Saisie & Traitement)</option>
-              <option value="auditor">Auditeur Org2 (Audit seul)</option>
-              <option value="admin">Administrateur (Complet)</option>
-            </select>
-          </div>
-
           {/* User info */}
           <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-border text-xs">
             <div className="w-7 h-7 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">

@@ -1,31 +1,47 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UploadCloud, FileText, Info, ArrowLeft, Play, ShieldAlert } from 'lucide-react';
-import { api } from '../services/api';
+import { api, ApiError } from '../services/api';
 import { Banner } from '../components/C-banner';
 
 export const NewCaseScreen: React.FC = () => {
   const [format, setFormat] = useState<'WFDB' | 'CSV'>('WFDB');
   const [samplingRate, setSamplingRate] = useState<number>(500);
-  const [recordName, setRecordName] = useState<string>('ptbxl_00842_hr');
-  const [reportText, setReportText] = useState<string>(
-    'Patient âgé de 64 ans présentant des douleurs thoraciques constrictives à l effort.'
-  );
-  const [ecgFiles, setEcgFiles] = useState<string[]>(['ptbxl_00842_hr.hea', 'ptbxl_00842_hr.dat']);
+  const [reportText, setReportText] = useState<string>('');
+  const [ecgFiles, setEcgFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
+
+  const selectFormat = (next: 'WFDB' | 'CSV') => {
+    setFormat(next);
+    setEcgFiles([]);
+    setError(null);
+    if (inputRef.current) inputRef.current.value = '';
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (ecgFiles.length === 0) {
+      setError(
+        format === 'WFDB'
+          ? 'Fournissez le fichier .hea et le fichier .dat du même enregistrement.'
+          : 'Fournissez un fichier .csv.',
+      );
+      return;
+    }
     setIsSubmitting(true);
+    setError(null);
     try {
-      const newCase = await api.createCase({
-        format,
+      const created = await api.createCase({
+        ecgFiles,
         samplingRate: format === 'CSV' ? samplingRate : undefined,
-        recordName,
         reportText,
       });
-      navigate(`/cases/${newCase.caseRef}`);
+      navigate(`/cases/${created.caseRef}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Échec de création du cas. Réessayer.');
     } finally {
       setIsSubmitting(false);
     }
@@ -67,11 +83,7 @@ export const NewCaseScreen: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => {
-                setFormat('WFDB');
-                setRecordName('ptbxl_00842_hr');
-                setEcgFiles(['ptbxl_00842_hr.hea', 'ptbxl_00842_hr.dat']);
-              }}
+              onClick={() => selectFormat('WFDB')}
               className={`p-3 rounded-md border text-left transition-all ${
                 format === 'WFDB'
                   ? 'border-primary bg-primary/5 text-primary ring-1 ring-primary'
@@ -84,11 +96,7 @@ export const NewCaseScreen: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => {
-                setFormat('CSV');
-                setRecordName('patient_ecg_data.csv');
-                setEcgFiles(['patient_ecg_data.csv']);
-              }}
+              onClick={() => selectFormat('CSV')}
               className={`p-3 rounded-md border text-left transition-all ${
                 format === 'CSV'
                   ? 'border-primary bg-primary/5 text-primary ring-1 ring-primary'
@@ -125,7 +133,25 @@ export const NewCaseScreen: React.FC = () => {
           <label className="block text-xs font-semibold text-text mb-1">
             Fichiers du signal ECG <span className="text-danger">*</span>
           </label>
-          <div className="border-2 border-dashed border-border-strong/60 rounded-lg p-6 text-center bg-background/50 hover:bg-background transition-colors">
+          <input
+            ref={inputRef}
+            id="ecg-files"
+            data-testid="ecg-files"
+            type="file"
+            multiple={format === 'WFDB'}
+            accept={format === 'WFDB' ? '.hea,.dat' : '.csv'}
+            className="sr-only"
+            onChange={(e) => setEcgFiles(Array.from(e.target.files ?? []))}
+          />
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => inputRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click();
+            }}
+            className="border-2 border-dashed border-border-strong/60 rounded-lg p-6 text-center bg-background/50 hover:bg-background transition-colors cursor-pointer"
+          >
             <UploadCloud className="w-8 h-8 text-primary mx-auto mb-2" />
             <p className="text-sm font-medium text-text">
               Déposez vos fichiers ici, ou cliquez pour parcourir
@@ -137,13 +163,13 @@ export const NewCaseScreen: React.FC = () => {
             </p>
 
             <div className="mt-4 flex flex-wrap gap-2 justify-center">
-              {ecgFiles.map((f) => (
+              {ecgFiles.map((file) => (
                 <span
-                  key={f}
+                  key={file.name}
                   className="px-2.5 py-1 bg-surface border border-border rounded font-mono text-xs text-text flex items-center gap-1.5 shadow-sm"
                 >
                   <FileText className="w-3.5 h-3.5 text-primary" />
-                  {f}
+                  {file.name}
                 </span>
               ))}
             </div>
@@ -172,6 +198,12 @@ export const NewCaseScreen: React.FC = () => {
             Le rapport sera utilisé par l'agent de validation (règle R3) pour contrôler la cohérence avec la prédiction.
           </p>
         </div>
+
+        {error && (
+          <div role="alert">
+            <Banner variant="danger">{error}</Banner>
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="pt-4 border-t border-border flex items-center justify-end gap-3">

@@ -67,6 +67,36 @@ jobs:
           SAAM_HW_SIM_REQUIRED: '1'
         run: uv run --locked make -C hw/sim
 
+  frontend:
+    name: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.20.2'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installer les dépendances verrouillées
+        run: npm ci --ignore-scripts
+
+      - name: Vérifier les types
+        run: npm run lint
+
+      - name: Tester le client et les composants
+        run: npm test
+
+      - name: Construire le bundle de production
+        run: npm run build
+
   validation:
     name: validation
     runs-on: ubuntu-24.04

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, UserPlus, Check, X, ArrowLeft } from 'lucide-react';
+import { Check, ArrowLeft } from 'lucide-react';
 import { User } from '../types';
 import { api } from '../services/api';
+import { Banner } from '../components/C-banner';
 import { useNavigate } from 'react-router-dom';
 
 export const AdminUsersScreen: React.FC = () => {
@@ -42,14 +43,11 @@ export const AdminUsersScreen: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={() => alert('Fonctionnalité d ajout d utilisateur réservée au déploiement')}
-          className="inline-flex items-center gap-2 px-3.5 py-2 bg-primary hover:bg-primary-hover text-white text-xs font-semibold rounded-md shadow-sm transition-colors"
-        >
-          <UserPlus className="w-4 h-4" />
-          Nouvel utilisateur
-        </button>
       </div>
+
+      <Banner variant="info">
+        Les comptes sont créés par le script de seed (`scripts/seed.py`) ; aucune route d'administration des comptes n'existe en v1. Seul le compte connecté est affiché.
+      </Banner>
 
       <div className="bg-surface rounded-lg border border-border shadow-1 overflow-hidden">
         <table className="w-full text-left text-sm">
@@ -92,7 +90,7 @@ export const AdminUsersScreen: React.FC = () => {
                         hour: '2-digit',
                         minute: '2-digit',
                       })
-                    : 'Jamais'}
+                    : '—'}
                 </td>
                 <td className="px-4 py-3 text-right">
                   <span className="inline-flex items-center gap-1 text-xs text-success font-medium">

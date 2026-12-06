@@ -14,9 +14,9 @@ ROOT = HOST.parents[1]
 sys.path.insert(0, str(HOST))
 sys.path.insert(0, str(ROOT))
 
-from ps_model import PsModel
-from uart_framing import crc32, decode_frame, encode_frame
-from zybo_client import (
+from ps_model import PsModel  # noqa: E402
+from uart_framing import crc32, decode_frame, encode_frame  # noqa: E402
+from zybo_client import (  # noqa: E402
     TRANSMISSION,
     UNREACHABLE,
     BoardUnreachable,
@@ -24,7 +24,7 @@ from zybo_client import (
     ZyboClient,
 )
 
-from saam.dsp.fir_fixed import coef_id, filter_decimate
+from saam.dsp.fir_fixed import coef_id, filter_decimate  # noqa: E402
 
 ABC = hashlib.sha256(b"abc").digest()
 

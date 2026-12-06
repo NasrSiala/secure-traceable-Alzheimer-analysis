@@ -1,80 +1,9 @@
-"""Bit-exact FIR decimator (Architecture §5.6, ADR-14, IF-06).
-
-y[m] = sat16((sum_k q[k] * x[5m - k] + 2^14) >> 15), x[n < 0] = 0.
-The right shift is arithmetic: nearest, halves toward +inf. One call has no
-memory of the previous call. Coefficients come from fir_coeffs.json, the file
-produced by hw/gen/gen_fir_coeffs.py. fir_coef_id is SHA-256 of that file.
-"""
-
-from __future__ import annotations
-
-import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
-_JSON_PATH = Path(__file__).with_name("fir_coeffs.json")
-_TAPS = 111
-_INT16_MIN = -32768
-_INT16_MAX = 32767
-
-
-def load_coeffs() -> tuple[int, ...]:
-    """The 111 Q1.15 taps, in causal order (q[0] multiplies the newest sample)."""
-    document = json.loads(_JSON_PATH.read_text(encoding="utf-8"))
-    coeffs = document["q"]
-    if len(coeffs) != _TAPS:
-        raise ValueError(f"fir_coeffs.json has {len(coeffs)} taps, expected {_TAPS}")
-    values = tuple(int(coef) for coef in coeffs)
-    for coef in values:
-        if coef < _INT16_MIN or coef > _INT16_MAX:
-            raise ValueError("coefficient out of Q1.15")
-    return values
-
-
-def coef_id() -> str:
-    """First 8 hex digits of SHA-256 of the JCS file bytes."""
-    return hashlib.sha256(_JSON_PATH.read_bytes()).hexdigest()[:8]
-
-
-def filter_decimate(samples: list[int] | tuple[int, ...]) -> list[int]:
-    """Decimate by 5. Outputs are the raw causal stage, including the group delay."""
-    values = _as_int16(samples)
-    coeffs = load_coeffs()
-    count = len(values)
-    outputs: list[int] = []
-    produced = (count - 1) // 5 + 1 if count else 0
-    for step in range(produced):
-        newest = 5 * step
-        accumulator = 0
-        for tap, coef in enumerate(coeffs):
-            index = newest - tap
-            if index >= 0:
-                accumulator += coef * values[index]
-        outputs.append(_sat16((accumulator + (1 << 14)) >> 15))
-    return outputs
-
-
-def _as_int16(samples: list[int] | tuple[int, ...]) -> list[int]:
-    if isinstance(samples, (str, bytes)) or not isinstance(samples, (list, tuple)):
-        raise ValueError("samples must be a sequence of int16")  # noqa: TRY004
-    values: list[int] = []
-    for sample in samples:
-        if isinstance(sample, bool) or not isinstance(sample, int):
-            raise ValueError("samples must be a sequence of int16")  # noqa: TRY004
-        if sample < _INT16_MIN or sample > _INT16_MAX:
-            raise ValueError("sample out of int16 range")
-        values.append(sample)
-    return values
-
-
-def _sat16(value: int) -> int:
-    if value > _INT16_MAX:
-        return _INT16_MAX
-    if value < _INT16_MIN:
-        return _INT16_MIN
-    return value
-﻿import numpy as np
-
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
 FS = 500
 NUM_TAPS = 111
@@ -90,8 +19,12 @@ INT16_MIN = -32768
 INT16_MAX = 32767
 INT32_MAX = (1 << 31) - 1
 
+_COEFFICIENTS_PATH = Path(__file__).with_name("fir_coeffs.json")
 
-def _validate(samples, coefficients_q15):
+
+def _validate(
+    samples: ArrayLike, coefficients_q15: ArrayLike
+) -> tuple[NDArray[np.int16], NDArray[Any]]:
     samples = np.asarray(samples)
     coefficients = np.asarray(coefficients_q15)
 
@@ -99,9 +32,7 @@ def _validate(samples, coefficients_q15):
         raise ValueError("samples must be one-dimensional")
 
     if len(samples) != INPUT_SAMPLES:
-        raise ValueError(
-            f"samples must contain exactly {INPUT_SAMPLES} values"
-        )
+        raise ValueError(f"samples must contain exactly {INPUT_SAMPLES} values")
 
     if not np.issubdtype(samples.dtype, np.integer):
         raise TypeError("samples must contain integers")
@@ -110,9 +41,7 @@ def _validate(samples, coefficients_q15):
         raise ValueError("samples must fit in signed int16")
 
     if coefficients.ndim != 1 or len(coefficients) != NUM_TAPS:
-        raise ValueError(
-            f"coefficients_q15 must contain exactly {NUM_TAPS} values"
-        )
+        raise ValueError(f"coefficients_q15 must contain exactly {NUM_TAPS} values")
 
     if not np.issubdtype(coefficients.dtype, np.integer):
         raise TypeError("coefficients_q15 must contain integers")
@@ -122,9 +51,7 @@ def _validate(samples, coefficients_q15):
 
     coefficients = coefficients.astype(np.int64)
 
-    accumulator_bound = (
-        32768 * sum(abs(int(value)) for value in coefficients)
-    )
+    accumulator_bound = 32768 * sum(abs(int(value)) for value in coefficients)
 
     if accumulator_bound > INT32_MAX:
         raise OverflowError(
@@ -134,17 +61,19 @@ def _validate(samples, coefficients_q15):
     return samples.astype(np.int16), coefficients
 
 
-def round_shift_q15(accumulator):
+def round_shift_q15(accumulator: int | np.integer[Any]) -> int:
     """Arithmetic Q1.15 shift with halfway cases rounded toward +infinity."""
     return (int(accumulator) + Q15_ROUNDING) >> Q15_FRACTIONAL_BITS
 
 
-def saturate_int16(value):
+def saturate_int16(value: int | np.integer[Any]) -> int:
     """Saturate an integer to the signed int16 range."""
     return max(INT16_MIN, min(INT16_MAX, int(value)))
 
 
-def fir_fixed_point_decimated(samples, coefficients_q15):
+def fir_fixed_point_decimated(
+    samples: ArrayLike, coefficients_q15: ArrayLike
+) -> NDArray[np.int16]:
     """
     Bit-exact causal FIR reference with decimation by five.
 
@@ -164,10 +93,12 @@ def fir_fixed_point_decimated(samples, coefficients_q15):
     """
     samples, coefficients = _validate(samples, coefficients_q15)
 
-    padded = np.concatenate([
-        samples,
-        np.zeros(TAIL_PADDING, dtype=np.int16),
-    ])
+    padded = np.concatenate(
+        [
+            samples,
+            np.zeros(TAIL_PADDING, dtype=np.int16),
+        ]
+    )
 
     output = np.empty(OUTPUT_SAMPLES, dtype=np.int16)
 
@@ -179,9 +110,7 @@ def fir_fixed_point_decimated(samples, coefficients_q15):
             index = n - k
 
             if 0 <= index < len(padded):
-                accumulator += (
-                    int(coefficients[k]) * int(padded[index])
-                )
+                accumulator += int(coefficients[k]) * int(padded[index])
 
         rounded = round_shift_q15(accumulator)
         output[m] = saturate_int16(rounded)
@@ -189,7 +118,9 @@ def fir_fixed_point_decimated(samples, coefficients_q15):
     return output
 
 
-def fir_fixed_point_multilead(signals, coefficients_q15):
+def fir_fixed_point_multilead(
+    signals: ArrayLike, coefficients_q15: ArrayLike
+) -> NDArray[np.int16]:
     """
     Apply the FIR independently to 12 ECG leads.
 
@@ -210,3 +141,57 @@ def fir_fixed_point_multilead(signals, coefficients_q15):
         )
 
     return results
+
+
+# ---------------------------------------------------------------------------
+# Interface IF-06 (Architecture §5.6) : API partagée par le pipeline, le client
+# carte (hw/host) et les bancs matériels. Les fonctions ci-dessus restent la
+# référence bit-exacte ; celles-ci l'exposent sans imposer de longueur fixe.
+# ---------------------------------------------------------------------------
+
+
+def load_coeffs() -> tuple[int, ...]:
+    """The 111 Q1.15 taps, in causal order (q[0] multiplies the newest sample)."""
+    document = json.loads(_COEFFICIENTS_PATH.read_text(encoding="utf-8"))
+    values = tuple(int(value) for value in document["coefficients_q15"])
+    if len(values) != NUM_TAPS:
+        raise ValueError(f"fir_coeffs.json has {len(values)} taps, expected {NUM_TAPS}")
+    if any(value < INT16_MIN or value > INT16_MAX for value in values):
+        raise ValueError("coefficient out of Q1.15")
+    return values
+
+
+def coef_id() -> str:
+    """Identifier of the coefficient set: 8 hex digits stored in fir_coeffs.json."""
+    document = json.loads(_COEFFICIENTS_PATH.read_text(encoding="utf-8"))
+    return str(document["fir_coef_id"])
+
+
+def filter_decimate(samples: list[int] | tuple[int, ...]) -> list[int]:
+    """Decimate by 5 a sequence of int16 of any length (causal, zero history).
+
+    y[m] = sat16((sum_k q[k] * x[5m - k] + 2^14) >> 15), x[n < 0] = 0, one output
+    for each input index 0, 5, 10, ... The pipeline feeds 5000 samples plus 55
+    zeros, which gives the 1011 outputs of fir_fixed_point_decimated.
+    """
+    if isinstance(samples, (str, bytes)) or not isinstance(samples, (list, tuple)):
+        raise ValueError("samples must be a sequence of int16")  # noqa: TRY004
+    values: list[int] = []
+    for sample in samples:
+        if isinstance(sample, bool) or not isinstance(sample, int):
+            raise ValueError("samples must be a sequence of int16")  # noqa: TRY004
+        if sample < INT16_MIN or sample > INT16_MAX:
+            raise ValueError("sample out of int16 range")
+        values.append(sample)
+    coefficients = load_coeffs()
+    count = len(values)
+    outputs: list[int] = []
+    for step in range((count - 1) // DECIMATION + 1 if count else 0):
+        newest = DECIMATION * step
+        accumulator = 0
+        for tap, coefficient in enumerate(coefficients):
+            index = newest - tap
+            if index >= 0:
+                accumulator += coefficient * values[index]
+        outputs.append(saturate_int16(round_shift_q15(accumulator)))
+    return outputs
