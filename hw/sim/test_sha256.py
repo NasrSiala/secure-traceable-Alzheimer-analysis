@@ -5,10 +5,9 @@ bench hw/sim/test_sha256_padder.py (unpadded beats, final-word byte count, multi
 by the repository tests (tests/scripts/test_sha256_core.py only checks its structure); the VHDL
 testbench sha256_core_tb.vhd is the reference run in Vivado xsim.
 
-The oracle is `hashlib.sha256` (ADR-12: one source of truth). The core does not pad: the bench pads
-with sha_support.padded_blocks and feeds 16 big-endian words per block. These direct-core tests stay.
-The oracle is `saam.hashing.file_hash` (SHA-256 via hashlib) (ADR-12: one source of truth). The core does not pad: the bench pads
-with sha_support.padded_blocks and feeds 16 big-endian words per block.
+The oracle is `saam.hashing.file_hash` (ADR-12: one source of truth; no hashlib in the benches,
+tests/arch/test_hw_oracles.py). The core does not pad: the bench pads with
+sha_support.padded_blocks and feeds 16 big-endian words per block. These direct-core tests stay.
 """
 
 from __future__ import annotations
@@ -100,10 +99,8 @@ async def put_word(dut, word: int) -> int:  # type: ignore[no-untyped-def]
 async def run_block(dut, block: bytes) -> int:  # type: ignore[no-untyped-def]
     """Feed one padded block and wait until done. Returns the 65-cycle busy time.
 
-    Cocotb reads busy after the edge, so the edge that clears busy already shows
-    0. The VHDL bench reads the pre-edge value and therefore counts that edge too
-    (65 busy cycles, done 66 cycles after the 16th word). Here the same block is
-    64 edges with busy still 1, and done is visible 65 cycles after the accept.
+    Measured with GHDL 4.1 and cocotb 2.0: busy is still 1 on 65 edges after the 16th
+    word is taken, and done is visible on the 66th edge after that word.
     """
     accepted = 0
     for word in block_words(block):
@@ -117,9 +114,9 @@ async def run_block(dut, block: bytes) -> int:  # type: ignore[no-untyped-def]
         assert int(dut.done.value) == 0, "done is high while busy"
         busy_cycles += 1
     assert int(dut.done.value) == 1, "done is not set when busy falls"
-    assert busy_cycles == BLOCK_CYCLES - 1
-    assert EDGES[0] - accepted == BLOCK_CYCLES
-    return BLOCK_CYCLES
+    assert busy_cycles == BLOCK_CYCLES
+    assert EDGES[0] - accepted == BLOCK_CYCLES + 1
+    return busy_cycles
 
 
 async def hash_message(dut, message: bytes, *, restart: bool = True) -> str:  # type: ignore[no-untyped-def]

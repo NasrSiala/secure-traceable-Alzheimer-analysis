@@ -98,6 +98,24 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, value, className
   if (type === 'case_status') {
     const val = value as CaseStatus;
     switch (val) {
+      case 'en_attente':
+        return (
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm text-xs font-medium bg-info-bg text-info border border-info/20 ${className}`}
+          >
+            <Loader2 className="w-3 h-3" />
+            En attente
+          </span>
+        );
+      case 'erreur':
+        return (
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm text-xs font-medium bg-danger-bg text-danger border border-danger/20 ${className}`}
+          >
+            <XCircle className="w-3 h-3" />
+            Erreur de traitement
+          </span>
+        );
       case 'en_cours':
         return (
           <span

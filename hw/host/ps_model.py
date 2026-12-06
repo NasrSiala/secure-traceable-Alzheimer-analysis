@@ -24,7 +24,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from saam.dsp.fir_fixed import coef_id, filter_decimate
+from saam.dsp.fir_fixed import coef_id, filter_decimate  # noqa: E402
 
 
 def _coef_word(identifier: str) -> int:

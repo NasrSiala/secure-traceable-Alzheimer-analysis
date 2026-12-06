@@ -23,6 +23,8 @@ export const CaseListScreen: React.FC = () => {
     try {
       const data = await api.getCases();
       setCases(data);
+    } catch {
+      setCases([]);
     } finally {
       setLoading(false);
     }

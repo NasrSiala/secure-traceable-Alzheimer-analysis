@@ -1,7 +1,6 @@
-﻿import unittest
+import unittest
 
 from ai_data.ptbxl.integrity import PTBXLIntegrityChecker
-
 
 DATASET_ROOT = (
     r"C:\Users\ayedi\Datasets\PTB-XL"
@@ -10,7 +9,6 @@ DATASET_ROOT = (
 
 
 class TestPTBXLIntegrity(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.checker = PTBXLIntegrityChecker(DATASET_ROOT)
@@ -20,15 +18,11 @@ class TestPTBXLIntegrity(unittest.TestCase):
         self.assertTrue(result["valid"])
 
     def test_ecg_header_integrity(self):
-        result = self.checker.verify_file(
-            "records500/00000/00001_hr.hea"
-        )
+        result = self.checker.verify_file("records500/00000/00001_hr.hea")
         self.assertTrue(result["valid"])
 
     def test_ecg_signal_integrity(self):
-        result = self.checker.verify_file(
-            "records500/00000/00001_hr.dat"
-        )
+        result = self.checker.verify_file("records500/00000/00001_hr.dat")
         self.assertTrue(result["valid"])
 
     def test_unknown_file_is_rejected(self):

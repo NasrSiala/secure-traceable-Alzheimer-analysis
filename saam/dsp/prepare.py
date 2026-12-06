@@ -1,17 +1,17 @@
 import json
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 from scipy.signal import butter, resample_poly, sosfiltfilt
 
 from saam.dsp.fir_fixed import (
     FS,
-    INPUT_SAMPLES,
     OUTPUT_SAMPLES,
     fir_fixed_point_multilead,
 )
-
 
 LEAD_COUNT = 12
 DURATION_SECONDS = 10
@@ -24,12 +24,12 @@ HIGH_PASS_ORDER = 2
 INT16_MIN = -32768
 INT16_MAX = 32767
 
-COEFFICIENTS_PATH = (
-    Path(__file__).resolve().parent / "fir_coeffs.json"
-)
+COEFFICIENTS_PATH = Path(__file__).resolve().parent / "fir_coeffs.json"
 
 
-def load_fir_coefficients(path=COEFFICIENTS_PATH):
+def load_fir_coefficients(
+    path: str | Path = COEFFICIENTS_PATH,
+) -> tuple[NDArray[np.int64], str]:
     """Load the generated FIR coefficient set."""
     path = Path(path)
 
@@ -47,9 +47,7 @@ def load_fir_coefficients(path=COEFFICIENTS_PATH):
 
     missing = required.difference(data)
     if missing:
-        raise ValueError(
-            f"Missing FIR coefficient fields: {sorted(missing)}"
-        )
+        raise ValueError(f"Missing FIR coefficient fields: {sorted(missing)}")
 
     if data["sample_rate_hz"] != FS:
         raise ValueError("FIR sample rate does not match the DSP contract")
@@ -68,16 +66,16 @@ def load_fir_coefficients(path=COEFFICIENTS_PATH):
     if len(coefficients) != data["num_taps"]:
         raise ValueError("FIR coefficient count does not match num_taps")
 
-    return coefficients, data["fir_coef_id"]
+    return coefficients, str(data["fir_coef_id"])
 
 
-def _validate_signal(signal_mV, sampling_rate, units):
+def _validate_signal(
+    signal_mV: ArrayLike, sampling_rate: float, units: list[str] | None
+) -> NDArray[np.float64]:
     signal = np.asarray(signal_mV, dtype=np.float64)
 
     if signal.ndim != 2 or signal.shape[1] != LEAD_COUNT:
-        raise ValueError(
-            "signal_mV must have shape (samples, 12)"
-        )
+        raise ValueError("signal_mV must have shape (samples, 12)")
 
     if not isinstance(sampling_rate, (int, float)):
         raise TypeError("sampling_rate must be numeric")
@@ -99,11 +97,11 @@ def _validate_signal(signal_mV, sampling_rate, units):
 
 
 def prepare_ecg(
-    signal_mV,
-    sampling_rate,
-    units=None,
-    quality_min=QUALITY_MIN,
-):
+    signal_mV: ArrayLike,
+    sampling_rate: float,
+    units: list[str] | None = None,
+    quality_min: float = QUALITY_MIN,
+) -> dict[str, Any]:
     """
     Prepare a 12-lead ECG according to Architecture §5.3.
 
@@ -160,9 +158,7 @@ def prepare_ecg(
     required_samples = FS * DURATION_SECONDS
 
     if signal.shape[0] < required_samples:
-        raise ValueError(
-            "Resampled signal contains fewer than 5000 samples"
-        )
+        raise ValueError("Resampled signal contains fewer than 5000 samples")
 
     # Keep the first ten seconds.
     signal = signal[:required_samples, :]
@@ -170,11 +166,7 @@ def prepare_ecg(
     # Convert mV to signed int16 according to the architecture.
     scaled = np.rint(signal * 1000.0)
 
-    valid_mask = (
-        np.isfinite(scaled)
-        & (scaled >= INT16_MIN)
-        & (scaled <= INT16_MAX)
-    )
+    valid_mask = np.isfinite(scaled) & (scaled >= INT16_MIN) & (scaled <= INT16_MAX)
 
     valid_per_lead = valid_mask.mean(axis=0)
     quality_score = float(valid_per_lead.min())
@@ -235,9 +227,7 @@ def prepare_ecg(
     standard_deviations = filtered.std(axis=1, keepdims=True)
 
     if np.any(standard_deviations == 0):
-        raise ValueError(
-            "Cannot z-score a lead with zero standard deviation"
-        )
+        raise ValueError("Cannot z-score a lead with zero standard deviation")
 
     normalized = (filtered - means) / standard_deviations
 

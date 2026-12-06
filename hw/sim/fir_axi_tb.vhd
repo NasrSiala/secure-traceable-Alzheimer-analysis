@@ -14,7 +14,7 @@ end entity fir_axi_tb;
 architecture sim of fir_axi_tb is
   constant CLK_PERIOD : time := 10 ns;
   constant VECTOR_FILE : string := "../../vectors/fir_decim_random.txt";
-  constant COEF : std_logic_vector(31 downto 0) := x"ca0e824c";
+  constant COEF : std_logic_vector(31 downto 0) := x"b6d7a73a";
 
   signal aclk          : std_logic := '0';
   signal aresetn       : std_logic := '0';
@@ -218,7 +218,7 @@ begin
     read(row, input_length, ok);
     readline(vecs, row);
     id_text := row.all(row.all'left to row.all'left + 7);
-    assert id_text = "ca0e824c" report "vector coef id" severity failure;
+    assert id_text = "b6d7a73a" report "vector coef id" severity failure;
     assert signal_count = 20 and input_length = 5055 report "vector shape" severity failure;
 
     for s in 0 to signal_count - 1 loop

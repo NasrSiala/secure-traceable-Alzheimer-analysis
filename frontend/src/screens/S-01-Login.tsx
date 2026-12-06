@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { HeartPulse, Link as LinkIcon, ShieldCheck, Lock, Mail, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ApiError } from '../services/api';
+import { Banner } from '../components/C-banner';
 
 export const LoginScreen: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -10,23 +12,20 @@ export const LoginScreen: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
 
+  const [error, setError] = useState<string | null>(null);
+  const location = useLocation();
+  const target = (location.state as { from?: string } | null)?.from ?? '/cases';
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    if (!email || !password) return;
     setLoading(true);
+    setError(null);
     try {
-      await login(email);
-      navigate('/cases');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const quickLogin = async (presetEmail: string) => {
-    setLoading(true);
-    try {
-      await login(presetEmail);
-      navigate('/cases');
+      await login(email, password);
+      navigate(target, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Connexion impossible. Réessayer.');
     } finally {
       setLoading(false);
     }
@@ -46,6 +45,12 @@ export const LoginScreen: React.FC = () => {
             Système Agentique d'Analyse Médicale Sécurisée & Traçable par IA et Hyperledger Fabric
           </p>
         </div>
+
+        {error && (
+          <div className="mb-4" role="alert">
+            <Banner variant="danger">{error}</Banner>
+          </div>
+        )}
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
@@ -88,35 +93,9 @@ export const LoginScreen: React.FC = () => {
           </button>
         </form>
 
-        {/* Quick Demo Logins */}
-        <div className="mt-6 pt-6 border-t border-border">
-          <p className="text-xs text-center text-text-muted font-medium mb-3">
-            Accès rapide pour la démonstration du jury :
-          </p>
-          <div className="grid grid-cols-1 gap-2">
-            <button
-              onClick={() => quickLogin('operator@saam.local')}
-              className="py-1.5 px-3 bg-background hover:bg-primary/10 hover:text-primary border border-border rounded text-xs font-medium text-left transition-colors flex items-center justify-between"
-            >
-              <span>Opérateur (Saisie & Traitement)</span>
-              <span className="font-mono text-[11px] text-text-muted">operator@saam.local</span>
-            </button>
-            <button
-              onClick={() => quickLogin('auditor@saam.local')}
-              className="py-1.5 px-3 bg-background hover:bg-accent/10 hover:text-accent border border-border rounded text-xs font-medium text-left transition-colors flex items-center justify-between"
-            >
-              <span>Auditeur (Org2 Vérification)</span>
-              <span className="font-mono text-[11px] text-text-muted">auditor@saam.local</span>
-            </button>
-            <button
-              onClick={() => quickLogin('admin@saam.local')}
-              className="py-1.5 px-3 bg-background hover:bg-slate-200 border border-border rounded text-xs font-medium text-left transition-colors flex items-center justify-between"
-            >
-              <span>Administrateur (Complet)</span>
-              <span className="font-mono text-[11px] text-text-muted">admin@saam.local</span>
-            </button>
-          </div>
-        </div>
+        <p className="mt-6 pt-6 border-t border-border text-xs text-center text-text-muted">
+          Mot de passe oublié : contactez un administrateur.
+        </p>
 
         <div className="mt-6 text-center">
           <span className="text-[11px] text-text-muted">

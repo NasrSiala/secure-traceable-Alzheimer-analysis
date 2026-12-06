@@ -1,18 +1,19 @@
 """cocotb bench of sha256_axi (T3.20, 1/2, IF-15).
 
 Needs GHDL and cocotb. `make -C hw/sim cocotb` runs this after the direct cores.
-The oracle is hashlib. The slave is driven as AXI4-Lite: the write response is
+The oracle is saam.hashing.file_hash (ADR-12). The slave is driven as AXI4-Lite: the write response is
 what the bench waits for, because awready falls in the same delta that accepts
 the beat and cocotb samples signals after the clock edge.
 """
 
 from __future__ import annotations
 
-import hashlib
-
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, RisingEdge
+from sha_support import frame_words
+
+from saam.hashing import file_hash
 
 CTRL = 0x00
 STATUS = 0x04
@@ -86,17 +87,14 @@ async def _read(dut, addr: int) -> int:  # type: ignore[no-untyped-def]
 
 async def _hash(dut, message: bytes) -> bytes:  # type: ignore[no-untyped-def]
     await _write(dut, CTRL, 0x1)
-    if len(message) == 0:
-        await _write(dut, LAST_BYTES, 0)
-        await _write(dut, CTRL, 0x2)
-    else:
-        last_n = len(message) % 4 or 4
-        words = [message[i : i + 4] for i in range(0, len(message), 4)]
-        for word in words[:-1]:
-            await _write(dut, DATA_IN, int.from_bytes(word, "big"))
-        await _write(dut, LAST_BYTES, last_n)
-        await _write(dut, CTRL, 0x2)
-        await _write(dut, DATA_IN, int.from_bytes(words[-1], "big"))
+    words = frame_words(message)
+    for word, _count in words[:-1]:
+        await _write(dut, DATA_IN, word)
+    last_word, last_count = words[-1]
+    await _write(dut, LAST_BYTES, last_count)
+    await _write(dut, CTRL, 0x2)
+    if message:
+        await _write(dut, DATA_IN, last_word)
     for _ in range(100000):
         status = await _read(dut, STATUS)
         if status & 0x4:
@@ -114,4 +112,4 @@ async def test_axi_hash_matches_hashlib(dut) -> None:  # type: ignore[no-untyped
     await _reset(dut)
     for message in (b"", b"abc", b"abcd"):
         got = await _hash(dut, message)
-        assert got == hashlib.sha256(message).digest(), message
+        assert got.hex() == file_hash(message), message

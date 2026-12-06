@@ -1,4 +1,4 @@
-﻿import csv
+import csv
 from pathlib import Path
 
 import numpy as np
@@ -53,9 +53,7 @@ def test_q15_frequency_response():
     coefficients, _ = design_fir()
     quantized = quantize_q15(coefficients)
 
-    response = measure_response(
-        quantized.astype(np.float64) / (2**15)
-    )
+    response = measure_response(quantized.astype(np.float64) / (2**15))
 
     assert response["low_stopband_db"] <= -45
     assert response["high_stopband_db"] <= -50
@@ -67,9 +65,7 @@ def test_q15_csv_contains_all_coefficients():
     quantized = quantize_q15(coefficients)
 
     csv_path = (
-        Path(__file__).resolve().parents[1]
-        / "config"
-        / "fir_coefficients_q15.csv"
+        Path(__file__).resolve().parents[1] / "config" / "fir_coefficients_q15.csv"
     )
 
     with csv_path.open("r", newline="", encoding="utf-8") as file:
@@ -79,9 +75,6 @@ def test_q15_csv_contains_all_coefficients():
     assert rows[0]["index"] == "0"
     assert rows[-1]["index"] == "4532"
 
-    csv_values = np.array(
-        [int(row["coefficient_q15"]) for row in rows],
-        dtype=np.int16
-    )
+    csv_values = np.array([int(row["coefficient_q15"]) for row in rows], dtype=np.int16)
 
     assert np.array_equal(csv_values, quantized)

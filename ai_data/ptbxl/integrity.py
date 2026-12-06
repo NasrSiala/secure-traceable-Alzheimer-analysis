@@ -1,11 +1,10 @@
-﻿"""SHA-256 integrity verification for PTB-XL files."""
+"""SHA-256 integrity verification for PTB-XL files."""
 
 import hashlib
 from pathlib import Path
 
 
 class PTBXLIntegrityChecker:
-
     def __init__(self, dataset_root):
         self.root = Path(dataset_root)
         self.manifest = self.root / "SHA256SUMS.txt"

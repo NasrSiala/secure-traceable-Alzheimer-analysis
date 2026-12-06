@@ -10,14 +10,9 @@ from __future__ import annotations
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, RisingEdge
-from fir_support import (
-    INPUT_LENGTH,
-    OUTPUT_LENGTH,
-    SIGNAL_COUNT,
-    coef_id,
-    filter_decimate,
-    signals,
-)
+from fir_support import INPUT_LENGTH, OUTPUT_LENGTH, SIGNAL_COUNT, signals
+
+from saam.dsp.fir_fixed import coef_id, filter_decimate
 
 # 111 MAC cycles, one rounding cycle, then the edge that raises out_valid.
 MAC_EDGES = 112
@@ -61,6 +56,8 @@ async def _put(dut, sample: int, produces: bool) -> int | None:  # type: ignore[
     dut.in_valid.value = 1
     await RisingEdge(dut.aclk)
     dut.in_valid.value = 0
+    # A read right after RisingEdge shows the values from before that edge: look one edge later.
+    await RisingEdge(dut.aclk)
     if not produces:
         assert int(dut.out_valid.value) == 0
         assert int(dut.in_ready.value) == 1

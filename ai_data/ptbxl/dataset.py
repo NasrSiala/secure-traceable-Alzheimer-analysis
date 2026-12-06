@@ -1,4 +1,4 @@
-﻿"""PTB-XL dataset loading utilities."""
+"""PTB-XL dataset loading utilities."""
 
 import ast
 import os
@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pandas as pd
 import wfdb
-
 
 DEFAULT_DATASET_ROOT = (
     r"C:\Users\ayedi\Datasets\PTB-XL"
@@ -18,15 +17,11 @@ class PTBXLDataLoader:
     """Load PTB-XL metadata, official splits and ECG records."""
 
     def __init__(self, dataset_root=None):
-        root = dataset_root or os.getenv(
-            "PTBXL_ROOT", DEFAULT_DATASET_ROOT
-        )
+        root = dataset_root or os.getenv("PTBXL_ROOT", DEFAULT_DATASET_ROOT)
         self.root = Path(root)
 
         if not self.root.is_dir():
-            raise FileNotFoundError(
-                f"PTB-XL dataset directory not found: {self.root}"
-            )
+            raise FileNotFoundError(f"PTB-XL dataset directory not found: {self.root}")
 
         self.metadata_path = self.root / "ptbxl_database.csv"
         self.statements_path = self.root / "scp_statements.csv"
@@ -46,9 +41,7 @@ class PTBXLDataLoader:
         missing = required.difference(metadata.columns)
 
         if missing:
-            raise ValueError(
-                f"Missing metadata columns: {sorted(missing)}"
-            )
+            raise ValueError(f"Missing metadata columns: {sorted(missing)}")
 
         metadata["strat_fold"] = pd.to_numeric(
             metadata["strat_fold"], errors="raise"
@@ -58,9 +51,7 @@ class PTBXLDataLoader:
             raise ValueError("PTB-XL folds must be between 1 and 10.")
 
         metadata["scp_codes"] = metadata["scp_codes"].apply(
-            lambda value: ast.literal_eval(value)
-            if isinstance(value, str)
-            else value
+            lambda value: ast.literal_eval(value) if isinstance(value, str) else value
         )
 
         self.metadata = metadata
@@ -77,17 +68,11 @@ class PTBXLDataLoader:
         if self.metadata is None:
             self.load_metadata()
 
-        train = self.metadata[
-            self.metadata["strat_fold"].between(1, 8)
-        ].copy()
+        train = self.metadata[self.metadata["strat_fold"].between(1, 8)].copy()
 
-        validation = self.metadata[
-            self.metadata["strat_fold"] == 9
-        ].copy()
+        validation = self.metadata[self.metadata["strat_fold"] == 9].copy()
 
-        test = self.metadata[
-            self.metadata["strat_fold"] == 10
-        ].copy()
+        test = self.metadata[self.metadata["strat_fold"] == 10].copy()
 
         train_patients = set(train["patient_id"])
         validation_patients = set(validation["patient_id"])
@@ -129,9 +114,7 @@ class PTBXLDataLoader:
         record = wfdb.rdrecord(str(record_path))
 
         if record.fs != sampling_rate:
-            raise ValueError(
-                f"Expected {sampling_rate} Hz, got {record.fs} Hz."
-            )
+            raise ValueError(f"Expected {sampling_rate} Hz, got {record.fs} Hz.")
 
         return {
             "ecg_id": int(ecg_id),

@@ -3,13 +3,11 @@
 Needs GHDL and cocotb: `make -C hw/sim cocotb` runs this after the direct-core bench
 (test_sha256.py), which stays on sha256_core. Not collected by pytest (testpaths = tests).
 
-The oracle is hashlib.sha256. Messages are unpadded beats from sha_support.frame_words:
+The oracle is saam.hashing.file_hash (ADR-12). Messages are unpadded beats from sha_support.frame_words:
 the final beat carries the valid byte count, and its unused low bytes are 0xFF.
 """
 
 from __future__ import annotations
-
-import hashlib
 
 import cocotb
 from cocotb.clock import Clock
@@ -22,6 +20,8 @@ from sha_support import (
     pattern_message,
     random_lengths,
 )
+
+from saam.hashing import file_hash
 
 # 64 rounds, one add to H, plus the padding beats and the skid buffer. Far above a 4096-byte message.
 MESSAGE_CYCLE_LIMIT = 20000
@@ -121,7 +121,7 @@ async def hash_message(dut, message: bytes) -> str:  # type: ignore[no-untyped-d
 
 
 def expect(message: bytes, got: str) -> None:
-    wanted = hashlib.sha256(message).hexdigest()
+    wanted = file_hash(message)
     assert got == wanted, (
         f"len={len(message)} last_bytes="
         f"{0 if not message else (len(message) % 4 or 4)} expected {wanted} got {got}"
@@ -167,7 +167,7 @@ async def one_thousand_random_messages_match_hashlib(dut) -> None:  # type: igno
     for index, length in enumerate(lengths):
         message = pattern_message(length)
         got = await hash_message(dut, message)
-        wanted = hashlib.sha256(message).hexdigest()
+        wanted = file_hash(message)
         assert got == wanted, (
             f"random[{index}] len={length} expected {wanted} got {got}"
         )
