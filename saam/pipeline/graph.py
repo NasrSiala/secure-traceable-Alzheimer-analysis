@@ -28,6 +28,7 @@ from saam.traceability import (
     UploadStaging,
     json_file,
 )
+from saam.traceability.pseudonymization import REMOVED_FIELDS, pseudonymize_upload
 
 STAGES = (
     "ingestion",
@@ -245,7 +246,7 @@ class GraphRunner:
                         "echec": "Étape interrompue.",
                         "ignore": "Étape non exécutée.",
                     }[status],
-                    Jsonb({"simulation": True}),
+                    Jsonb({"simulation": step != "ingestion" or step in self.agents}),
                     started,
                     max(0, duration),
                 ),
@@ -287,19 +288,40 @@ class GraphRunner:
         failed = False
         try:
             if step == "ingestion":
-                _, files = self.uploads.read(state["case_id"])
-            elif parent:
-                manifest = self.tools[step].read_manifest(parent)
-                files = {
-                    f["name"]: (
-                        f["media_type"],
-                        self.tools[step].read(parent, f["name"]),
+                summary, files = self.uploads.read(state["case_id"])
+                files, removed = pseudonymize_upload(files)
+                agent = self.agents.get(step)
+                if agent is not None:
+                    output = agent(step, updated, files)
+                else:
+                    removed.update(
+                        field
+                        for field in summary.get("removed_fields", [])
+                        if isinstance(field, str) and field in REMOVED_FIELDS
                     )
-                    for f in manifest["files"]
-                }
+                    output = AgentOutput(
+                        files=tuple(
+                            ArtifactFile(name, media_type, data)
+                            for name, (media_type, data) in files.items()
+                        ),
+                        metadata={
+                            "ecg_format": "wfdb" if "ecg.hea" in files else "csv",
+                            "sampling_hz": int(summary["sampling_hz"]),
+                            "removed_fields": sorted(removed),
+                        },
+                    )
             else:
                 files = {}
-            output = self.agents.get(step, fake_agent)(step, updated, files)
+                if parent:
+                    manifest = self.tools[step].read_manifest(parent)
+                    files = {
+                        f["name"]: (
+                            f["media_type"],
+                            self.tools[step].read(parent, f["name"]),
+                        )
+                        for f in manifest["files"]
+                    }
+                output = self.agents.get(step, fake_agent)(step, updated, files)
             if output.decision is not None and output.decision not in {
                 "accepte",
                 "revision_requise",

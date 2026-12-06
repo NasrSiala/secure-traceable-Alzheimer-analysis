@@ -59,6 +59,19 @@ Suite de specs : v2.1.4 (2026-11-09). Mettre à jour à la fin de chaque tâche.
 | T2.12 - Preparation ECG | `saam/dsp/prepare.py` implemente et teste | ECG PTB-XL reel ECG 1 valide. Sorties : `[12,5000]`, `[12,1011]`, `[12,1000]`. Politique stricte : rejet des echantillons invalides, sans interpolation. 14 tests dedies. |
 | Suite de tests | Verification globale effectuee | 112 passed, 1 skipped, 9 deselected. `git diff --check` reussi. |
 
+## Suivi du rôle I — 2026-12-06
+
+- **T3.6 — Ingestion pseudonymisée sur la base `01fc8a5`.** Le dépôt WFDB ou CSV est pseudonymisé avant son stockage chiffré. Le worker applique la même transformation aux dépôts en attente avant d’ancrer l’artefact `original`. L’en-tête conserve le calibrage ECG. Les noms détectés dans le rapport sont remplacés par `[ANONYMISÉ]` et deux soumissions du même patient reçoivent des UUID distincts (AC-02.1–02.3). Les deux ensembles de tests d’ingestion sont conservés.
+- **Vérification sur la branche mise à jour.** `uv run pytest tests/agents/test_ingestion.py -q` donne 17 réussites. Les tests ciblés d’ingestion, de pseudonymisation, de création API, de graphe et d’architecture donnent 102 réussites. Ruff, Mypy et les trois contrats d’importation passent. `scripts/test-l.sh` valide 1 076 tests Python, 190 chaincode, 228 passerelle, 2 GHDL/cocotb et 88 hôte. `uv run pytest tests/integrity -q` donne 222 réussites. Fabric réel et Zybo non exécutés.
+- **Décision FIR après la PR #27.** La référence de livraison reste en attente de l’accord du responsable matériel. Le RSB de 55,824109 dB mesuré avec `ca0e824c` a été consigné dans l’issue [#28](https://github.com/NasrSiala/secure-traceable-Alzheimer-analysis/issues/28).
+
+### Historique sur `a9dbca6`
+
+- **T3.6 — ingestion.** Pseudonymisation des en-têtes WFDB et des noms détectés dans le rapport avant le transit chiffré. Le worker applique le même traitement aux dépôts existants avant de produire l'artefact `original`. Deux soumissions de la même fixture reçoivent deux UUID de cas distincts (AC-02.1–02.3).
+- **Vérification T3.6.** 45 tests ciblés passent avec PostgreSQL. Régression sur Python 3.11.18 : 1 011 tests réussis, 14 ignorés et 24 désélectionnés par le réglage habituel. Ruff, mypy, les contrôles d'architecture et les lints TypeScript passent. Jest : 186 tests du chaincode et 216 de la passerelle avec le chemin relatif `**/dist-test/test/**/*.test.js` (le chemin absolu du worktree n'est pas reconnu sous Windows). Simulation GHDL/cocotb : 2 réussis.
+- **T2.10 / NFR-21.** Référence retenue pour l'alignement logiciel et matériel : `ca0e824c` (somme des valeurs absolues des 111 coefficients Q1.15 = 62 379). Sur cinq ECG publics du fold 10 : ondulation 0,3793 dB, atténuation 52,6076 dB et RSB global 55,8241 dB pour une cible de 60 dB. Mesure sur les 1 011 sorties de chaque dérivation, par comparaison au FIR flottant utilisant les mêmes coefficients. Le générateur de la branche matérielle reproduit le JSON et le VHDL à l'octet près. L'issue reste à publier : 403 via le connecteur et authentification requise dans le navigateur.
+- **T3.7.** La préparation du pipeline doit utiliser `ca0e824c`. Les mesures historiques du CNN (macro ROC AUC de 0,878077 sur le fold 10) concernent la préparation avec `b6d7a73a`. Réentraîner et réévaluer après l'alignement de la préparation.
+
 ## Fait
 
 | Tâche | Date | Preuve (commande / lien) |
