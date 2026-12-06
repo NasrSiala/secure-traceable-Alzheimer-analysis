@@ -9,6 +9,26 @@ TOPLEVEL_LANG ?= vhdl
 
 SIM_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
+# `make cocotb` passes TOPLEVEL and MODULE: sha256_core / test_sha256, then the padder,
+# then fir_decim / test_fir, then sha256_axi / test_sha256_axi and fir_axi / test_fir_axi.
+TOPLEVEL ?= sha256_core
+MODULE ?= test_sha256
+
+ifeq ($(TOPLEVEL),sha256_padder)
+  VHDL_SOURCES := $(SIM_DIR)/../rtl/sha256_core.vhd $(SIM_DIR)/../rtl/sha256_padder.vhd
+else ifeq ($(TOPLEVEL),sha256_axi)
+  VHDL_SOURCES := $(SIM_DIR)/../rtl/sha256_core.vhd $(SIM_DIR)/../rtl/sha256_padder.vhd $(SIM_DIR)/../rtl/sha256_axi.vhd
+else ifeq ($(TOPLEVEL),fir_decim)
+  VHDL_SOURCES := $(SIM_DIR)/../rtl/fir_coeffs_pkg.vhd $(SIM_DIR)/../rtl/fir_decim.vhd
+else ifeq ($(TOPLEVEL),fir_axi)
+  VHDL_SOURCES := $(SIM_DIR)/../rtl/fir_coeffs_pkg.vhd $(SIM_DIR)/../rtl/fir_decim.vhd $(SIM_DIR)/../rtl/fir_axi.vhd
+else
+  VHDL_SOURCES := $(SIM_DIR)/../rtl/sha256_core.vhd
+endif
+
+# cocotb 2.x names, then the 1.x ones.
+COCOTB_TOPLEVEL := $(TOPLEVEL)
+COCOTB_TEST_MODULES := $(MODULE)
 ifeq ($(TEST),smoke)
 VHDL_SOURCES := $(SIM_DIR)/fixtures/ci_register.vhd
 COCOTB_TOPLEVEL := ci_register
@@ -38,6 +58,7 @@ export PYTHONPATH := $(SIM_DIR)$(PYSEP)$(abspath $(SIM_DIR)/../..)$(if $(PYTHONP
 COMPILE_ARGS += --std=08
 GHDL_ARGS += --std=08
 
+SIM_BUILD := $(SIM_DIR)/sim_build/$(TOPLEVEL)
 SIM_BUILD := $(SIM_DIR)/sim_build/$(TEST)
 COCOTB_RESULTS_FILE := $(SIM_DIR)/results.xml
 

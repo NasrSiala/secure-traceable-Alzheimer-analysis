@@ -4,6 +4,7 @@
 *.yaml text eol=lf
 *.yml text eol=lf
 *.sh text eol=lf
+saam/dsp/fir_coeffs.json text eol=lf
 *.vhd text eol=lf
 *.ps1 text eol=crlf
 *.pptx binary
