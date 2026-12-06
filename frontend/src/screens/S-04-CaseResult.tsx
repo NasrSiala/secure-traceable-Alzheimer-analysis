@@ -30,15 +30,29 @@ export const CaseResultScreen: React.FC = () => {
     if (caseRef) loadCase(caseRef);
   }, [caseRef]);
 
-  const loadCase = async (ref: string) => {
-    setLoading(true);
+  const loadCase = async (ref: string, silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const data = await api.getCase(ref);
+      let data = await api.getCase(ref, { light: silent });
+      // Le traitement vient de finir : relire le détail complet (reçus Fabric, vérifications).
+      if (silent && data && data.status !== 'en_attente' && data.status !== 'en_cours') {
+        data = await api.getCase(ref);
+      }
       setCaseData(data);
+    } catch {
+      if (!silent) setCaseData(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
+
+  // Le worker traite le cas en arrière-plan : actualiser tant qu'il n'est pas terminé.
+  const pending = caseData?.status === 'en_attente' || caseData?.status === 'en_cours';
+  useEffect(() => {
+    if (!caseRef || !pending) return;
+    const timer = window.setInterval(() => loadCase(caseRef, true), 3000);
+    return () => window.clearInterval(timer);
+  }, [caseRef, pending]);
 
   if (loading) {
     return (
@@ -134,7 +148,11 @@ export const CaseResultScreen: React.FC = () => {
             ? 'bg-success-bg/80 border-success text-success'
             : caseData.decision === 'revision_requise'
             ? 'bg-warning-bg/80 border-warning text-warning'
-            : 'bg-danger-bg/80 border-danger text-danger'
+            : caseData.decision === 'rejete'
+            ? 'bg-danger-bg/80 border-danger text-danger'
+            : caseData.status === 'erreur' || caseData.status === 'erreur_ancrage'
+            ? 'bg-danger-bg/80 border-danger text-danger'
+            : 'bg-info-bg/80 border-info text-info'
         }`}
       >
         <div>
@@ -145,9 +163,14 @@ export const CaseResultScreen: React.FC = () => {
             {caseData.decision === 'accepte' && 'Accepté pour le prototype'}
             {caseData.decision === 'revision_requise' && 'Révision requise (Vérification manuelle)'}
             {caseData.decision === 'rejete' && 'Rejeté par le validateur'}
+            {!caseData.decision && pending && 'Analyse en cours…'}
+            {!caseData.decision && caseData.status === 'erreur' && 'Échec du traitement'}
+            {!caseData.decision && caseData.status === 'erreur_ancrage' && "Échec de l'ancrage"}
           </div>
           <div className="text-xs mt-1.5 opacity-90">
-            {caseData.validation?.summary || 'Analyse terminée avec succès.'}
+            {caseData.validation?.summary ||
+              (pending ? 'Le worker traite le cas ; cette page se met à jour automatiquement.' : '') ||
+              'Analyse terminée.'}
           </div>
         </div>
 

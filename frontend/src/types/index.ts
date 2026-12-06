@@ -9,7 +9,7 @@ export interface User {
   lastLoginAt: string | null;
 }
 
-export type CaseStatus = 'en_cours' | 'termine' | 'erreur_ancrage' | 'rejete';
+export type CaseStatus = 'en_attente' | 'en_cours' | 'termine' | 'erreur_ancrage' | 'erreur' | 'rejete';
 export type Decision = 'accepte' | 'revision_requise' | 'rejete';
 
 export type ArtifactType =
@@ -98,6 +98,8 @@ export interface VerificationHistory {
   id: string;
   verifiedAt: string;
   overallStatus: 'valide' | 'altere';
+  /** Faux quand Fabric était injoignable : tous les statuts sont alors « non vérifiable ». */
+  ledgerReachable?: boolean;
   items: VerificationItem[];
 }
 

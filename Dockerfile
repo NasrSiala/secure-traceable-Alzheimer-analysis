@@ -71,6 +71,13 @@ USER node
 EXPOSE 9999
 CMD ["npm", "start"]
 
+FROM node:20.20.2-bookworm-slim AS frontend-build
+WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
 FROM nginx:stable-bookworm@sha256:552e7481ca93ffccd046aa658dbbed22caefbc09c66fa7cd247cbb90b8a5c609 AS frontend
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
-COPY frontend/ /srv/frontend/
+COPY --from=frontend-build /app/dist /srv/frontend
