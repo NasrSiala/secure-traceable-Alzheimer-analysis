@@ -1,4 +1,4 @@
-﻿# PTB-XL Hardware Test Vectors
+# PTB-XL Hardware Test Vectors
 
 ## Dataset
 
@@ -37,3 +37,4 @@ The PTB-XL dataset is distributed under the Creative Commons
 Attribution 4.0 International License (CC BY 4.0).
 
 The original dataset files have been copied without modification.
+Git attributes preserve their exact bytes on every checkout.

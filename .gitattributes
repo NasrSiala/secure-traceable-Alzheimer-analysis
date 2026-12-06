@@ -12,3 +12,6 @@ saam/dsp/fir_coeffs.json text eol=lf
 *.npy binary
 fabric/compose/*.yaml text eol=lf
 fabric/config/*.yaml text eol=lf
+
+# Conserver les octets WFDB distribués par PhysioNet.
+hw/vectors/ptbxl/records500/** -text

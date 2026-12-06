@@ -1,11 +1,10 @@
+import os
 import unittest
 
+from ai_data.ptbxl.dataset import DEFAULT_DATASET_ROOT
 from ai_data.ptbxl.integrity import PTBXLIntegrityChecker
 
-DATASET_ROOT = (
-    r"C:\Users\ayedi\Datasets\PTB-XL"
-    r"\ptb-xl-a-large-publicly-available-electrocardiography-dataset-1.0.3"
-)
+DATASET_ROOT = os.environ.get("PTBXL_ROOT", DEFAULT_DATASET_ROOT)
 
 
 class TestPTBXLIntegrity(unittest.TestCase):
