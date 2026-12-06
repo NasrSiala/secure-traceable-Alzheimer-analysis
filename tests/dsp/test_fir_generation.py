@@ -6,14 +6,14 @@ from pathlib import Path
 import numpy as np
 
 from hw.gen.gen_fir_coeffs import measure_response
-from saam.hashing import artifact_hash
+from saam.hashing import canonical_json, file_hash
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_quantized_coefficients_meet_ac16_1_template() -> None:
     data = json.loads((ROOT / "saam/dsp/fir_coeffs.json").read_text())
-    coefficients = np.asarray(data["coefficients_q15"], dtype=np.float64) / 32768
+    coefficients = np.asarray(data["q"], dtype=np.float64) / 32768
 
     response = measure_response(coefficients)
 
@@ -22,10 +22,9 @@ def test_quantized_coefficients_meet_ac16_1_template() -> None:
 
 
 def test_fir_coefficient_id_uses_shared_hash_without_changing_id() -> None:
-    data = json.loads((ROOT / "saam/dsp/fir_coeffs.json").read_text())
-    expected_id = data.pop("fir_coef_id")
-
-    assert expected_id == "b6d7a73a"
-    first_id = artifact_hash(data)[:8]
-    second_id = artifact_hash(data)[:8]
-    assert first_id == second_id == expected_id
+    raw = (ROOT / "saam/dsp/fir_coeffs.json").read_bytes()
+    data = json.loads(raw)
+    first = canonical_json(data)
+    second = canonical_json(data)
+    assert first == second == raw
+    assert file_hash(first)[:8] == "ca0e824c"

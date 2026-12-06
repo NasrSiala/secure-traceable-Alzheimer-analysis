@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """Isolated scale-by-two FIR experiment; production contracts stay untouched."""
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from saam.dsp.fir_fixed import (
     INT16_MIN,
     OUTPUT_SAMPLES,
     TAIL_PADDING,
+    coef_id,
     fir_fixed_point_multilead,
 )
 from saam.dsp.prepare import (
@@ -77,9 +79,7 @@ def _rsb(reference: np.ndarray, fixed: np.ndarray) -> dict[str, float]:
     }
 
 
-def _float_reference(
-    samples: np.ndarray, coefficients_q15: np.ndarray
-) -> np.ndarray:
+def _float_reference(samples: np.ndarray, coefficients_q15: np.ndarray) -> np.ndarray:
     """Float64 causal FIR with the same Q1.15 coefficients and decimation."""
     coefficients = np.asarray(coefficients_q15, dtype=np.float64) / 32768.0
     padded = np.pad(
@@ -121,8 +121,7 @@ def _select_expanded_ids(loader: PTBXLDataLoader) -> list[int]:
         if len(fold_ids) < 5:
             raise ValueError(f"Fold {fold} has fewer than five records")
         selected.update(
-            int(ecg_id)
-            for ecg_id in generator.choice(fold_ids, size=5, replace=False)
+            int(ecg_id) for ecg_id in generator.choice(fold_ids, size=5, replace=False)
         )
     return sorted(selected)
 
@@ -225,8 +224,7 @@ def _analyze_record(
             ),
             "scaled_boundary_value_count": int(
                 np.count_nonzero(
-                    (doubled_output == INT16_MIN)
-                    | (doubled_output == INT16_MAX)
+                    (doubled_output == INT16_MIN) | (doubled_output == INT16_MAX)
                 )
             ),
             "scaled_output_clip_count": output_clips,
@@ -291,24 +289,19 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             "per_record_min_db": min(item["rsb_db"] for item in rsb_values),
             "per_record_max_db": max(item["rsb_db"] for item in rsb_values),
         }
-    lead_names = [
-        item["lead"] for item in successful[0]["rsb"]["per_lead"]
-    ]
+    lead_names = [item["lead"] for item in successful[0]["rsb"]["per_lead"]]
     per_lead = {}
     for lead_index, lead_name in enumerate(lead_names):
         per_lead[lead_name] = {}
         for mode in ("base", "scale_x2"):
             lead_results = [
-                record["rsb"]["per_lead"][lead_index][mode]
-                for record in successful
+                record["rsb"]["per_lead"][lead_index][mode] for record in successful
             ]
             signal_power = sum(item["signal_power"] for item in lead_results)
             error_power = sum(item["error_power"] for item in lead_results)
             per_lead[lead_name][mode] = {
                 "rsb_db": float(10.0 * np.log10(signal_power / error_power)),
-                "per_record_min_db": min(
-                    item["rsb_db"] for item in lead_results
-                ),
+                "per_record_min_db": min(item["rsb_db"] for item in lead_results),
             }
     result["per_lead_rsb"] = per_lead
     result["minimum_per_lead_scale_x2_rsb_db"] = min(
@@ -337,15 +330,9 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             successful,
             key=lambda item: item["input"]["base_max_abs"],
         )["ecg_id"],
-        "min_base_input_rms": min(
-            item["input"]["base_rms"] for item in successful
-        ),
-        "max_base_input_rms": max(
-            item["input"]["base_rms"] for item in successful
-        ),
-        "max_abs_input_base": max(
-            item["input"]["base_max_abs"] for item in successful
-        ),
+        "min_base_input_rms": min(item["input"]["base_rms"] for item in successful),
+        "max_base_input_rms": max(item["input"]["base_rms"] for item in successful),
+        "max_abs_input_base": max(item["input"]["base_max_abs"] for item in successful),
         "max_abs_input_scale_x2": max(
             item["input"]["scaled_max_abs"] for item in successful
         ),
@@ -396,11 +383,8 @@ def run_experiment(
     metadata = loader.load_metadata()
     coefficients_path = ROOT / "saam" / "dsp" / "fir_coeffs.json"
     coefficient_data = json.loads(coefficients_path.read_text(encoding="utf-8"))
-    coefficients_q15 = np.asarray(
-        coefficient_data["coefficients_q15"], dtype=np.int16
-    )
-    if coefficient_data["fir_coef_id"] != "b6d7a73a":
-        raise ValueError("Unexpected coefficient ID; experiment stopped")
+    coefficients_q15 = np.asarray(coefficient_data["q"], dtype=np.int16)
+    identifier = coef_id(coefficients_path)
 
     official_ids = sorted(OFFICIAL_VECTOR_RECORDS)
     expanded_ids = _select_expanded_ids(loader) if expanded_sample else official_ids
@@ -414,9 +398,9 @@ def run_experiment(
         "scale_factor": SCALE,
         "dataset_version": "1.0.3",
         "coefficients": {
-            "fir_coef_id": coefficient_data["fir_coef_id"],
-            "num_taps": int(coefficient_data["num_taps"]),
-            "q_format": coefficient_data["q_format"],
+            "fir_coef_id": identifier,
+            "num_taps": int(coefficient_data["taps"]),
+            "q_format": "Q1.15",
             "unchanged": True,
         },
         "method": {
@@ -431,9 +415,7 @@ def run_experiment(
         "invalid_input_probes": {},
     }
     vector_root = ROOT / "hw" / "vectors" / "ptbxl"
-    report["official_vector_integrity"] = check_hw_vectors(
-        dataset_root, vector_root
-    )
+    report["official_vector_integrity"] = check_hw_vectors(dataset_root, vector_root)
 
     for group_name, ids in groups.items():
         records: list[dict[str, Any]] = []

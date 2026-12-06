@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """PTB-XL v1.0.3 download, integrity, split, and vector checks."""
 
 from __future__ import annotations
@@ -48,8 +49,11 @@ def _download_file(url: str, destination: Path) -> None:
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
-        mode="wb", dir=destination.parent, prefix=f".{destination.name}.",
-        suffix=".part", delete=False,
+        mode="wb",
+        dir=destination.parent,
+        prefix=f".{destination.name}.",
+        suffix=".part",
+        delete=False,
     ) as temporary:
         temporary_path = Path(temporary.name)
         with requests.get(url, stream=True, timeout=(20, 120)) as response:
@@ -60,9 +64,7 @@ def _download_file(url: str, destination: Path) -> None:
         temporary.flush()
         os.fsync(temporary.fileno())
         if destination.exists():
-            raise FileExistsError(
-                f"Refusing to overwrite existing file: {destination}"
-            )
+            raise FileExistsError(f"Refusing to overwrite existing file: {destination}")
     temporary_path.replace(destination)
 
 
@@ -104,9 +106,7 @@ def download_dataset(root: str | Path) -> Path:
     return target
 
 
-def _load_dataset(root: str | Path | None) -> tuple[
-    PTBXLDataLoader, dict[str, Any]
-]:
+def _load_dataset(root: str | Path | None) -> tuple[PTBXLDataLoader, dict[str, Any]]:
     loader = PTBXLDataLoader(root or default_dataset_root())
     metadata = loader.load_metadata()
     statements = loader.load_statements()
@@ -149,13 +149,9 @@ def check_dataset(root: str | Path | None = None) -> dict[str, Any]:
         raise ValueError(f"PTB-XL metadata checksum mismatch: {invalid}")
     record_paths = _record_checksum_paths(loader.metadata)
     record_checks = checker.verify_files(record_paths)
-    invalid_records = [
-        entry["file"] for entry in record_checks if not entry["valid"]
-    ]
+    invalid_records = [entry["file"] for entry in record_checks if not entry["valid"]]
     if invalid_records:
-        raise ValueError(
-            f"PTB-XL records500 checksum mismatch: {invalid_records[:10]}"
-        )
+        raise ValueError(f"PTB-XL records500 checksum mismatch: {invalid_records[:10]}")
     summary["metadata_checksums"] = {entry["file"]: entry["actual"] for entry in checks}
     summary["metadata_integrity"] = "valid"
     summary["records500_files_checked"] = len(record_checks)
@@ -212,8 +208,18 @@ def check_hw_vectors(
         if not np.isfinite(record.p_signal).all():
             raise ValueError(f"Non-finite samples in WFDB vector: {record_name}")
         if tuple(str(lead).upper() for lead in record.sig_name) != (
-            "I", "II", "III", "AVR", "AVL", "AVF", "V1", "V2",
-            "V3", "V4", "V5", "V6",
+            "I",
+            "II",
+            "III",
+            "AVR",
+            "AVL",
+            "AVF",
+            "V1",
+            "V2",
+            "V3",
+            "V4",
+            "V5",
+            "V6",
         ):
             raise ValueError(f"Unexpected lead order in vector: {record_name}")
         if len(record.units) != 12 or any(
@@ -237,11 +243,13 @@ def main(argv: list[str] | None = None) -> int:
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--check", action="store_true", help="check metadata and folds")
     action.add_argument(
-        "--check-hw-vectors", action="store_true",
+        "--check-hw-vectors",
+        action="store_true",
         help="verify the five public fold-10 hardware vectors",
     )
     action.add_argument(
-        "--download", action="store_true",
+        "--download",
+        action="store_true",
         help="download PTB-XL v1.0.3 to --root or PTBXL_ROOT",
     )
     try:

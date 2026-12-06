@@ -1,4 +1,4 @@
-﻿import json
+import json
 from pathlib import Path
 
 import numpy as np
@@ -11,14 +11,11 @@ from saam.dsp.fir_fixed import (
     saturate_int16,
 )
 
-
 ROOT = Path(__file__).resolve().parents[2]
 
-with (ROOT / "saam" / "dsp" / "fir_coeffs.json").open(
-    encoding="utf-8"
-) as file:
+with (ROOT / "saam" / "dsp" / "fir_coeffs.json").open(encoding="utf-8") as file:
     COEFFICIENTS = np.array(
-        json.load(file)["coefficients_q15"],
+        json.load(file)["q"],
         dtype=np.int16,
     )
 
@@ -109,9 +106,7 @@ def test_rejects_wrong_multilead_shape():
 
 def test_filter_matches_independent_reference_equation():
     rng = np.random.default_rng(2026)
-    signal = rng.integers(
-        -32768, 32768, size=5000, dtype=np.int16
-    )
+    signal = rng.integers(-32768, 32768, size=5000, dtype=np.int16)
 
     result = fir_fixed_point_decimated(signal, COEFFICIENTS)
 
@@ -137,12 +132,8 @@ def test_filter_applies_real_output_saturation():
     positive_signal = np.full(5000, 32767, dtype=np.int16)
     negative_signal = np.full(5000, -32768, dtype=np.int16)
 
-    positive_result = fir_fixed_point_decimated(
-        positive_signal, COEFFICIENTS
-    )
-    negative_result = fir_fixed_point_decimated(
-        negative_signal, COEFFICIENTS
-    )
+    positive_result = fir_fixed_point_decimated(positive_signal, COEFFICIENTS)
+    negative_result = fir_fixed_point_decimated(negative_signal, COEFFICIENTS)
 
     # After 110 input samples, the complete FIR history is filled.
     # Before the end padding starts affecting the window, saturation

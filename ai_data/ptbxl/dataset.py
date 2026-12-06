@@ -1,4 +1,4 @@
-﻿"""PTB-XL dataset loading utilities."""
+"""PTB-XL dataset loading utilities."""
 
 import ast
 import math
@@ -16,8 +16,18 @@ DEFAULT_DATASET_ROOT = (
 )
 
 EXPECTED_LEADS = (
-    "I", "II", "III", "AVR", "AVL", "AVF",
-    "V1", "V2", "V3", "V4", "V5", "V6",
+    "I",
+    "II",
+    "III",
+    "AVR",
+    "AVL",
+    "AVF",
+    "V1",
+    "V2",
+    "V3",
+    "V4",
+    "V5",
+    "V6",
 )
 
 
@@ -25,15 +35,11 @@ class PTBXLDataLoader:
     """Load PTB-XL metadata, official splits and ECG records."""
 
     def __init__(self, dataset_root: str | Path | None = None):
-        root = dataset_root or os.getenv(
-            "PTBXL_ROOT", DEFAULT_DATASET_ROOT
-        )
+        root = dataset_root or os.getenv("PTBXL_ROOT", DEFAULT_DATASET_ROOT)
         self.root = Path(root)
 
         if not self.root.is_dir():
-            raise FileNotFoundError(
-                f"PTB-XL dataset directory not found: {self.root}"
-            )
+            raise FileNotFoundError(f"PTB-XL dataset directory not found: {self.root}")
 
         self.metadata_path = self.root / "ptbxl_database.csv"
         self.statements_path = self.root / "scp_statements.csv"
@@ -50,14 +56,16 @@ class PTBXLDataLoader:
         metadata = pd.read_csv(self.metadata_path, index_col="ecg_id")
 
         required = {
-            "patient_id", "strat_fold", "filename_hr", "filename_lr", "scp_codes"
+            "patient_id",
+            "strat_fold",
+            "filename_hr",
+            "filename_lr",
+            "scp_codes",
         }
         missing = required.difference(metadata.columns)
 
         if missing:
-            raise ValueError(
-                f"Missing metadata columns: {sorted(missing)}"
-            )
+            raise ValueError(f"Missing metadata columns: {sorted(missing)}")
 
         if metadata.index.has_duplicates:
             raise ValueError("PTB-XL ECG IDs must be unique.")
@@ -94,9 +102,7 @@ class PTBXLDataLoader:
                         f"Invalid severity for PTB-XL code {code}."
                     ) from exc
                 if not math.isfinite(numeric_score):
-                    raise ValueError(
-                        f"Non-finite severity for PTB-XL code {code}."
-                    )
+                    raise ValueError(f"Non-finite severity for PTB-XL code {code}.")
                 normalized[code] = numeric_score
             return normalized
 
@@ -111,9 +117,7 @@ class PTBXLDataLoader:
         required = {"diagnostic", "diagnostic_class"}
         missing = required.difference(statements.columns)
         if missing:
-            raise ValueError(
-                f"Missing statement columns: {sorted(missing)}"
-            )
+            raise ValueError(f"Missing statement columns: {sorted(missing)}")
         if statements.index.has_duplicates:
             raise ValueError("PTB-XL statement codes must be unique.")
         self.statements = statements
@@ -172,9 +176,7 @@ class PTBXLDataLoader:
         record = wfdb.rdrecord(str(record_path))
 
         if record.fs != sampling_rate:
-            raise ValueError(
-                f"Expected {sampling_rate} Hz, got {record.fs} Hz."
-            )
+            raise ValueError(f"Expected {sampling_rate} Hz, got {record.fs} Hz.")
 
         if record.p_signal is None:
             raise ValueError("PTB-XL record has no physical signal samples.")

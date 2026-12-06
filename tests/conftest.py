@@ -5,10 +5,22 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+
+from tests.db.support import empty_database as empty_database
+from tests.db.support import postgres as postgres
+
+
+@pytest.fixture
+def migrated_database(repo_root: Path, postgres, empty_database: str) -> str:
+    from tests.db.test_migration import migrate
+
+    migrate(repo_root, postgres, empty_database)
+    return empty_database
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,3 +69,12 @@ def run_bash(
         timeout=timeout,
         check=False,
     )
+
+
+@pytest.fixture
+def _stop_after_test(
+    bash_run: Callable[..., subprocess.CompletedProcess[str]],
+) -> Iterator[None]:
+    """Fabric tests: whatever the test did, the test network is stopped afterwards."""
+    yield
+    bash_run(["fabric/network.sh", "stop"], timeout=180)

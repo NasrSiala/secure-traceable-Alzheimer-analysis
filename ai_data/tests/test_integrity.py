@@ -33,9 +33,7 @@ def test_verifies_file_and_rejects_paths_outside_dataset(tmp_path: Path) -> None
         f"{'a' * 64}  record.dat\n{'b' * 64}  record.dat\n",
     ],
 )
-def test_rejects_malformed_or_ambiguous_manifest(
-    tmp_path: Path, manifest: str
-) -> None:
+def test_rejects_malformed_or_ambiguous_manifest(tmp_path: Path, manifest: str) -> None:
     with pytest.raises(ValueError):
         _checker(tmp_path, manifest)
 

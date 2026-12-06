@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """Evaluate the saved PTB-XL CNN once on the untouched official fold 10."""
 
 from __future__ import annotations
@@ -19,9 +20,10 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from ai_data.ptbxl.dataset import DEFAULT_DATASET_ROOT, PTBXLDataLoader
 from ml.model import ECGResNet1D
 from ml.train import DEFAULT_WEIGHTS, SUPERCLASSES, prepare_fold_cache
+from saam.dsp.fir_fixed import coef_id
 from saam.hashing import file_hash
 
-DEFAULT_CACHE = REPOSITORY_ROOT / "ml" / "cache" / "ptbxl-prepared-fold10-v1"
+DEFAULT_CACHE = REPOSITORY_ROOT / "ml" / "cache" / f"ptbxl-prepared-{coef_id()}-fold10"
 DEFAULT_CARD = REPOSITORY_ROOT / "ml" / "artifacts" / "model_card.json"
 
 
@@ -41,7 +43,9 @@ def binary_auc(labels: np.ndarray, scores: np.ndarray) -> float:
 
 
 def classification_metrics(
-    labels: np.ndarray, probabilities: np.ndarray, threshold: float = 0.5,
+    labels: np.ndarray,
+    probabilities: np.ndarray,
+    threshold: float = 0.5,
 ) -> dict[str, object]:
     truth = np.asarray(labels, dtype=np.int8)
     scores = np.asarray(probabilities, dtype=np.float64)
@@ -67,13 +71,20 @@ def classification_metrics(
 
 
 def evaluate(
-    *, dataset_root: Path, weights_path: Path = DEFAULT_WEIGHTS,
-    cache_dir: Path = DEFAULT_CACHE, card_path: Path = DEFAULT_CARD,
-    fold: int = 10, workers: int = 4, batch_size: int = 64,
+    *,
+    dataset_root: Path,
+    weights_path: Path = DEFAULT_WEIGHTS,
+    cache_dir: Path = DEFAULT_CACHE,
+    card_path: Path = DEFAULT_CARD,
+    fold: int = 10,
+    workers: int = 4,
+    batch_size: int = 64,
 ) -> dict[str, object]:
     if fold != 10:
         raise ValueError("T3.8b evaluation is fixed to official fold 10")
     checkpoint = torch.load(weights_path, map_location="cpu", weights_only=True)
+    if checkpoint["config"].get("fir_coef_id") != coef_id():
+        raise ValueError("Le modèle n'a pas été entraîné avec le FIR retenu.")
     if checkpoint["config"]["class_names"] != list(SUPERCLASSES):
         raise ValueError("Model superclass order does not match PTB-XL")
     loader = PTBXLDataLoader(dataset_root)
@@ -86,7 +97,7 @@ def evaluate(
     if not np.all(metadata.loc[ids, "strat_fold"].to_numpy() == fold):
         raise ValueError("Evaluation cache contains records outside fold 10")
     data = TensorDataset(
-        torch.from_numpy(np.asarray(signals[:len(ids)]).copy()),
+        torch.from_numpy(np.asarray(signals[: len(ids)]).copy()),
         torch.from_numpy(np.asarray(labels).copy()),
     )
     model = ECGResNet1D()
@@ -112,6 +123,7 @@ def evaluate(
         "dataset": "PTB-XL",
         "dataset_version": "1.0.3",
         "fold": fold,
+        "fir_coef_id": coef_id(),
         "examples_evaluated": len(ids),
         "excluded_records": exclusions,
         "fold_sizes": fold_sizes,
@@ -147,8 +159,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         evaluate(
-            dataset_root=args.root, weights_path=args.weights, cache_dir=args.cache,
-            card_path=args.model_card, fold=args.fold, workers=args.workers,
+            dataset_root=args.root,
+            weights_path=args.weights,
+            cache_dir=args.cache,
+            card_path=args.model_card,
+            fold=args.fold,
+            workers=args.workers,
             batch_size=args.batch_size,
         )
     except (OSError, ValueError, KeyError, RuntimeError) as exc:

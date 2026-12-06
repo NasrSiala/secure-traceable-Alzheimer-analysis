@@ -1,10 +1,9 @@
-﻿import unittest
+import unittest
 
 from ai_data.ptbxl.dataset import PTBXLDataLoader
 
 
 class TestPTBXLDataLoader(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.loader = PTBXLDataLoader()
@@ -34,7 +33,7 @@ class TestPTBXLDataLoader(unittest.TestCase):
         self.assertEqual(ecg["signal"].shape, (5000, 12))
         self.assertEqual(ecg["sampling_rate"], 500)
         self.assertEqual(len(ecg["leads"]), 12)
-        self.assertTrue((set(ecg["units"]) == {"mV"}))
+        self.assertTrue(set(ecg["units"]) == {"mV"})
 
     def test_invalid_ecg_id(self):
         with self.assertRaises(KeyError):

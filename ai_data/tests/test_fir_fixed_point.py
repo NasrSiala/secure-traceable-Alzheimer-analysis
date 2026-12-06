@@ -1,4 +1,4 @@
-﻿import numpy as np
+import numpy as np
 import pytest
 
 from ai_data.ptbxl.fir_fixed_point import (

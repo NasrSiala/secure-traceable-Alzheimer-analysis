@@ -106,8 +106,11 @@ def test_preparation_worker_records_flat_lead_rejection(
     class Loader:
         def load_ecg(self, _ecg_id: int, *, sampling_rate: int) -> dict[str, object]:
             assert sampling_rate == 500
-            return {"signal": np.zeros((5000, 12)), "sampling_rate": 500,
-                    "units": ["mV"] * 12}
+            return {
+                "signal": np.zeros((5000, 12)),
+                "sampling_rate": 500,
+                "units": ["mV"] * 12,
+            }
 
     monkeypatch.setattr(worker, "_LOADER", Loader())
 
@@ -125,9 +128,13 @@ def test_fold10_metrics_compute_auc_with_ties_and_macro_f1() -> None:
     from ml.evaluate import classification_metrics
 
     labels = np.array([[1, 0, 1, 0, 1], [0, 1, 0, 1, 0], [1, 0, 0, 1, 0]])
-    scores = np.array([[0.9, 0.8, 0.5, 0.7, 0.6],
-                       [0.2, 0.7, 0.5, 0.3, 0.1],
-                       [0.8, 0.1, 0.2, 0.6, 0.2]])
+    scores = np.array(
+        [
+            [0.9, 0.8, 0.5, 0.7, 0.6],
+            [0.2, 0.7, 0.5, 0.3, 0.1],
+            [0.8, 0.1, 0.2, 0.6, 0.2],
+        ]
+    )
 
     metrics = classification_metrics(labels, scores)
 

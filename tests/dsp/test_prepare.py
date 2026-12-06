@@ -14,10 +14,9 @@ def make_ecg(samples=5000, sampling_rate=500):
     signal = np.zeros((samples, 12), dtype=np.float64)
 
     for lead in range(12):
-        signal[:, lead] = (
-            0.8 * np.sin(2 * np.pi * 1.2 * time + lead * 0.1)
-            + 0.15 * np.sin(2 * np.pi * 15 * time)
-        )
+        signal[:, lead] = 0.8 * np.sin(
+            2 * np.pi * 1.2 * time + lead * 0.1
+        ) + 0.15 * np.sin(2 * np.pi * 15 * time)
 
     return signal
 
@@ -180,4 +179,3 @@ def test_quality_assessment_counts_values_outside_int16_range():
     assert assessment["per_lead_quality"]["I"] == pytest.approx(0.85)
     assert assessment["invalid_samples"] == 750
     assert assessment["invalid_reason"] == "out_of_range"
-

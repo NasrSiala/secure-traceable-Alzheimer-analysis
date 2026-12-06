@@ -6,20 +6,28 @@ import pandas as pd
 import pytest
 import wfdb
 
-from saam.agents.ingestion import ingest_ecg, new_case_id, sanitize_report
+from saam.pipeline.agents.ingestion import ingest_ecg, new_case_id, sanitize_report
 
 CASE_ID = f"CASE-{uuid.uuid4()}"
 
 
 def create_csv(path: Path, samples: int = 1000) -> Path:
-    data = np.random.default_rng(42).normal(
-        size=(samples, 12)
-    )
+    data = np.random.default_rng(42).normal(size=(samples, 12))
     frame = pd.DataFrame(
         data,
         columns=[
-            "I", "II", "III", "AVR", "AVL", "AVF",
-            "V1", "V2", "V3", "V4", "V5", "V6",
+            "I",
+            "II",
+            "III",
+            "AVR",
+            "AVL",
+            "AVF",
+            "V1",
+            "V2",
+            "V3",
+            "V4",
+            "V5",
+            "V6",
         ],
     )
     frame.to_csv(path, index=False)
@@ -27,9 +35,7 @@ def create_csv(path: Path, samples: int = 1000) -> Path:
 
 
 def create_wfdb_record(directory: Path) -> Path:
-    signal = np.random.default_rng(42).normal(
-        size=(1000, 12)
-    )
+    signal = np.random.default_rng(42).normal(size=(1000, 12))
 
     record_name = "patient_private_record"
 
@@ -38,8 +44,18 @@ def create_wfdb_record(directory: Path) -> Path:
         fs=500,
         units=["mV"] * 12,
         sig_name=[
-            "I", "II", "III", "AVR", "AVL", "AVF",
-            "V1", "V2", "V3", "V4", "V5", "V6",
+            "I",
+            "II",
+            "III",
+            "AVR",
+            "AVL",
+            "AVF",
+            "V1",
+            "V2",
+            "V3",
+            "V4",
+            "V5",
+            "V6",
         ],
         p_signal=signal,
         fmt=["16"] * 12,
@@ -199,10 +215,12 @@ def test_new_case_id_returns_a_valid_pseudonymous_uuid():
 
 
 def test_csv_with_wrong_number_of_leads_is_rejected(tmp_path):
-    frame = pd.DataFrame({
-        "I": [0.1, 0.2],
-        "II": [0.3, 0.4],
-    })
+    frame = pd.DataFrame(
+        {
+            "I": [0.1, 0.2],
+            "II": [0.3, 0.4],
+        }
+    )
     csv_path = tmp_path / "invalid.csv"
     frame.to_csv(csv_path, index=False)
 
@@ -215,10 +233,23 @@ def test_csv_with_nan_values_is_preserved_for_preparation(tmp_path):
     data[0, 0] = np.nan
 
     csv_path = tmp_path / "nan_signal.csv"
-    pd.DataFrame(data, columns=[
-        "I", "II", "III", "AVR", "AVL", "AVF",
-        "V1", "V2", "V3", "V4", "V5", "V6",
-    ]).to_csv(csv_path, index=False)
+    pd.DataFrame(
+        data,
+        columns=[
+            "I",
+            "II",
+            "III",
+            "AVR",
+            "AVL",
+            "AVF",
+            "V1",
+            "V2",
+            "V3",
+            "V4",
+            "V5",
+            "V6",
+        ],
+    ).to_csv(csv_path, index=False)
 
     result = ingest_ecg(csv_path, CASE_ID, csv_sampling_rate=500)
 
@@ -232,10 +263,23 @@ def test_csv_with_infinite_values_is_rejected(tmp_path):
     data[0, 0] = np.inf
 
     csv_path = tmp_path / "infinite_signal.csv"
-    pd.DataFrame(data, columns=[
-        "I", "II", "III", "AVR", "AVL", "AVF",
-        "V1", "V2", "V3", "V4", "V5", "V6",
-    ]).to_csv(csv_path, index=False)
+    pd.DataFrame(
+        data,
+        columns=[
+            "I",
+            "II",
+            "III",
+            "AVR",
+            "AVL",
+            "AVF",
+            "V1",
+            "V2",
+            "V3",
+            "V4",
+            "V5",
+            "V6",
+        ],
+    ).to_csv(csv_path, index=False)
 
     with pytest.raises(ValueError, match="infinite"):
         ingest_ecg(csv_path, CASE_ID, csv_sampling_rate=500)
@@ -248,12 +292,23 @@ def test_unsupported_file_format_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="Unsupported format"):
         ingest_ecg(unsupported, CASE_ID)
 
+
 def test_wfdb_header_does_not_leak_personal_metadata(tmp_path):
     import wfdb
 
     leads = [
-        "I", "II", "III", "AVR", "AVL", "AVF",
-        "V1", "V2", "V3", "V4", "V5", "V6",
+        "I",
+        "II",
+        "III",
+        "AVR",
+        "AVL",
+        "AVF",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
     ]
 
     record_name = "private_record"
@@ -298,8 +353,18 @@ def test_wfdb_header_does_not_leak_personal_metadata(tmp_path):
 
 def test_same_patient_submissions_receive_distinct_pseudonymous_ids(tmp_path):
     leads = [
-        "I", "II", "III", "AVR", "AVL", "AVF",
-        "V1", "V2", "V3", "V4", "V5", "V6",
+        "I",
+        "II",
+        "III",
+        "AVR",
+        "AVL",
+        "AVF",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
     ]
 
     source_path = tmp_path / "same_patient_source.csv"
@@ -348,6 +413,7 @@ def test_same_patient_submissions_receive_distinct_pseudonymous_ids(tmp_path):
             assert "same_patient_source" not in str(filename)
             assert b"same_patient_source" not in content
 
+
 def test_missing_csv_file_is_rejected(tmp_path):
     missing_file = tmp_path / "missing_ecg.csv"
 
@@ -393,8 +459,18 @@ def test_csv_numeric_conversion_error_does_not_expose_cell_or_path(tmp_path):
     frame = pd.DataFrame(
         np.ones((2, 12)),
         columns=[
-            "I", "II", "III", "AVR", "AVL", "AVF",
-            "V1", "V2", "V3", "V4", "V5", "V6",
+            "I",
+            "II",
+            "III",
+            "AVR",
+            "AVL",
+            "AVF",
+            "V1",
+            "V2",
+            "V3",
+            "V4",
+            "V5",
+            "V6",
         ],
     )
     frame["I"] = frame["I"].astype(object)

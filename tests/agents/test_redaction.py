@@ -1,11 +1,11 @@
-﻿from pathlib import Path
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from saam.agents.ingestion import ingest_ecg
-from saam.agents.redaction import sanitize_report
+from saam.pipeline.agents.ingestion import ingest_ecg
+from saam.pipeline.agents.redaction import sanitize_report
 
 
 def test_redacts_name_after_professional_title():
@@ -57,11 +57,7 @@ def test_preserves_medical_conclusions():
 
 
 def test_redacts_identity_fields_and_dates():
-    report = (
-        "Patient Name: John Smith\n"
-        "DOB: 1980-04-12\n"
-        "Patient ID: PATIENT-123"
-    )
+    report = "Patient Name: John Smith\nDOB: 1980-04-12\nPatient ID: PATIENT-123"
     result = sanitize_report(report)
 
     assert "John Smith" not in result
@@ -80,8 +76,18 @@ def test_non_string_report_is_rejected():
 
 def test_ingestion_uses_known_names(tmp_path: Path):
     leads = [
-        "I", "II", "III", "AVR", "AVL", "AVF",
-        "V1", "V2", "V3", "V4", "V5", "V6",
+        "I",
+        "II",
+        "III",
+        "AVR",
+        "AVL",
+        "AVF",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
     ]
 
     csv_path = tmp_path / "ecg.csv"

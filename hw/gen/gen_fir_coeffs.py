@@ -1,166 +1,122 @@
-﻿import json
+"""Generate the Q1.15 FIR coefficients (Architecture §5.6, the T2.10 recipe).
+
+scipy.signal.remez, 111 taps, bands 0–40 Hz and 50–250 Hz, weights 1:10, fs = 500.
+Quantization is rint(h × 2^15). The JSON file is the JCS document whose SHA-256
+prefix is fir_coef_id; the id is not stored inside the document. Writes
+saam/dsp/fir_coeffs.json and hw/rtl/fir_coeffs_pkg.vhd. Do not edit those by hand.
+"""
+
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import freqz, remez
+from scipy import signal
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
+if __name__ == "__main__" and str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from saam.hashing import artifact_hash
+from saam.hashing import canonical_json, file_hash  # noqa: E402
 
-FS = 500
-NUM_TAPS = 111
-PASSBAND_EDGE = 40.0
-STOPBAND_EDGE = 50.0
-Q15_SCALE = 1 << 15
-INT16_MIN = -32768
-INT16_MAX = 32767
+JSON_PATH = ROOT / "saam" / "dsp" / "fir_coeffs.json"
+PKG_PATH = ROOT / "hw" / "rtl" / "fir_coeffs_pkg.vhd"
+
+TAPS = 111
+FS_HZ = 500
+DECIMATION = 5
+SUM_ABS = 62379
 
 
-def design_coefficients():
-    """Design a 111-tap low-pass FIR using the Parks-McClellan algorithm."""
-    coefficients = remez(
-        NUM_TAPS,
-        [0.0, PASSBAND_EDGE, STOPBAND_EDGE, FS / 2],
-        [1.0, 0.0],
-        weight=[1.0, 10.0],
-        fs=FS,
-        maxiter=1000,
-        grid_density=32,
+def quantize() -> list[int]:
+    """The architecture recipe. Fails if the verified sum or the template moves."""
+    response = signal.remez(
+        TAPS, [0, 40, 50, FS_HZ / 2], [1, 0], weight=[1, 10], fs=FS_HZ
     )
-
-    return coefficients
-
-
-def quantize_q15(coefficients):
-    """Quantize coefficients to signed Q1.15."""
-    scaled = np.rint(coefficients * Q15_SCALE)
-
-    if np.any(scaled < INT16_MIN) or np.any(scaled > INT16_MAX):
-        raise ValueError("A coefficient exceeds the signed Q1.15 range")
-
-    quantized = scaled.astype(np.int16)
-
-    if not np.array_equal(quantized, quantized[::-1]):
-        raise ValueError("Quantized coefficients are not symmetric")
-
-    return quantized
+    scaled = np.asarray(response, dtype=np.float64) * (1 << 15)
+    coeffs = np.rint(scaled).astype(np.int64)
+    if not np.array_equal(coeffs, coeffs[::-1]):
+        raise SystemExit("remez coefficients are not symmetric")
+    if int(np.abs(coeffs).sum()) != SUM_ABS:
+        raise SystemExit(f"sum |q| = {int(np.abs(coeffs).sum())}, expected {SUM_ABS}")
+    if int(np.max(np.abs(coeffs))) > 32767:
+        raise SystemExit("a coefficient does not fit in Q1.15")
+    _check_template(coeffs)
+    return [int(value) for value in coeffs]
 
 
-def measure_response(coefficients):
-    """Measure passband ripple and stopband attenuation."""
-    frequencies, response = freqz(
-        coefficients,
-        worN=524288,
-        fs=FS,
-    )
-
-    magnitude = np.maximum(np.abs(response), 1e-15)
-    magnitude_db = 20.0 * np.log10(magnitude)
-
-    passband = frequencies <= PASSBAND_EDGE
-    stopband = frequencies >= STOPBAND_EDGE
-
-    passband_db = magnitude_db[passband]
-    stopband_db = magnitude_db[stopband]
-
+def measure_response(coefficients: np.ndarray) -> dict[str, float]:
+    """Mesure les bandes du gabarit sur les coefficients en flottant."""
+    frequencies, response = signal.freqz(coefficients, worN=524288, fs=FS_HZ)
+    magnitude = np.abs(response)
+    passband = magnitude[frequencies <= 40]
+    stopband = magnitude[frequencies >= 50]
     return {
-        "passband_ripple_db": float(
-            np.max(passband_db) - np.min(passband_db)
-        ),
-        "stopband_attenuation_db": float(-np.max(stopband_db)),
+        "passband_ripple_db": float(20 * np.log10(passband.max() / passband.min())),
+        "stopband_attenuation_db": float(-20 * np.log10(stopband.max())),
     }
 
 
-def generate_json(quantized):
-    payload = {
-        "sample_rate_hz": FS,
-        "num_taps": NUM_TAPS,
-        "q_format": "Q1.15",
-        "decimation_factor": 5,
-        "coefficients_q15": [int(value) for value in quantized],
-    }
+def _check_template(coeffs: np.ndarray) -> None:
+    response = measure_response(coeffs / (1 << 15))
+    ripple = response["passband_ripple_db"]
+    attenuation = response["stopband_attenuation_db"]
+    if not 0.37 < ripple < 0.39:
+        raise SystemExit(f"passband ripple {ripple:.4f} dB is not the verified design")
+    if not 52.0 < attenuation < 53.5:
+        raise SystemExit(
+            f"stopband attenuation {attenuation:.4f} dB is not the verified design"
+        )
 
-    coef_id = artifact_hash(payload)[:8]
-    payload["fir_coef_id"] = coef_id
 
-    output = ROOT / "saam" / "dsp" / "fir_coeffs.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
-        json.dumps(payload, indent=2) + "\n",
-        encoding="utf-8",
+def jcs_bytes(coeffs: list[int]) -> bytes:
+    """Document canonique du FIR matériel sans identifiant autoréférent."""
+    return canonical_json(
+        {"decimation": DECIMATION, "fs_hz": FS_HZ, "q": coeffs, "taps": TAPS}
     )
 
-    return coef_id
+
+def coef_id(payload: bytes) -> str:
+    return file_hash(payload)[:8]
 
 
-def generate_vhdl(quantized, coef_id):
-    values = ",\n".join(
-        f"        {index} => {int(value)}"
-        for index, value in enumerate(quantized)
+def package_text(coeffs: list[int], identifier: str) -> str:
+    rows: list[str] = []
+    for start in range(0, TAPS, 8):
+        row = ", ".join(str(value) for value in coeffs[start : start + 8])
+        comma = "," if start + 8 < TAPS else ""
+        rows.append(f"    {row}{comma}")
+    body = "\n".join(rows)
+    return (
+        "-- Generated by hw/gen/gen_fir_coeffs.py. Do not edit.\n"
+        "-- scipy.signal.remez(111, [0, 40, 50, 250], [1, 0], weight=[1, 10], fs=500)\n"
+        "-- Quantization: rint(h * 2^15). fir_coef_id is the first 8 hex digits of\n"
+        "-- SHA-256(saam/dsp/fir_coeffs.json), the JCS bytes with no trailing newline.\n"
+        "\n"
+        "library ieee;\n"
+        "use ieee.std_logic_1164.all;\n"
+        "\n"
+        "package fir_coeffs_pkg is\n"
+        f"  constant TAP_COUNT : natural := {TAPS};\n"
+        f"  constant DECIMATION : natural := {DECIMATION};\n"
+        f'  constant COEF_ID : std_logic_vector(31 downto 0) := x"{identifier}";\n'
+        f"  type coef_array_t is array (0 to {TAPS - 1}) of integer;\n"
+        "  constant COEFS : coef_array_t := (\n"
+        f"{body}\n"
+        "  );\n"
+        "end package fir_coeffs_pkg;\n"
     )
 
-    source = f"""library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
 
-package fir_coeffs_pkg is
-    constant FIR_NUM_TAPS : positive := {NUM_TAPS};
-    constant FIR_DECIMATION : positive := 5;
-    constant FIR_COEF_ID : string := "{coef_id}";
-
-    type fir_coeff_array_t is array (0 to FIR_NUM_TAPS - 1)
-        of integer range -32768 to 32767;
-
-    constant FIR_COEFFS_Q15 : fir_coeff_array_t := (
-{values}
-    );
-end package fir_coeffs_pkg;
-"""
-
-    output = ROOT / "hw" / "rtl" / "fir_coeffs_pkg.vhd"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(source, encoding="utf-8")
-
-
-def main():
-    coefficients = design_coefficients()
-    quantized = quantize_q15(coefficients)
-
-    coef_id = generate_json(quantized)
-    generate_vhdl(quantized, coef_id)
-
-    float_response = measure_response(coefficients)
-    fixed_response = measure_response(
-        quantized.astype(np.float64) / Q15_SCALE
-    )
-
-    print("=== FIR COEFFICIENT GENERATION ===")
-    print("Sampling frequency:", FS, "Hz")
-    print("Number of taps:", NUM_TAPS)
-    print("Group delay:", (NUM_TAPS - 1) // 2, "samples")
-    print("Decimation factor: 5")
-    print("Q format: Q1.15")
-    print("Coefficient ID:", coef_id)
-    print("Coefficient sum:", int(quantized.astype(np.int64).sum()))
-    print("Coefficient symmetry:", np.array_equal(quantized, quantized[::-1]))
-    print("Minimum coefficient:", int(quantized.min()))
-    print("Maximum coefficient:", int(quantized.max()))
-
-    print("\n=== FLOATING-POINT RESPONSE ===")
-    for name, value in float_response.items():
-        print(f"{name}: {value:.4f}")
-
-    print("\n=== QUANTIZED Q1.15 RESPONSE ===")
-    for name, value in fixed_response.items():
-        print(f"{name}: {value:.4f}")
-
-    print("\nGenerated:")
-    print(" - saam/dsp/fir_coeffs.json")
-    print(" - hw/rtl/fir_coeffs_pkg.vhd")
+def main() -> None:
+    coeffs = quantize()
+    payload = jcs_bytes(coeffs)
+    identifier = coef_id(payload)
+    JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    JSON_PATH.write_bytes(payload)
+    PKG_PATH.write_bytes(package_text(coeffs, identifier).encode("ascii"))
+    print(f"fir_coef_id={identifier} sum_abs={SUM_ABS} taps={TAPS}")
 
 
 if __name__ == "__main__":

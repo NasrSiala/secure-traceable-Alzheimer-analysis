@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 
 from ai_data.ptbxl.dataset import PTBXLDataLoader
 from ai_data.ptbxl.diagnostics import (
@@ -8,7 +8,6 @@ from ai_data.ptbxl.diagnostics import (
 
 
 class TestPTBXLDiagnostics(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.loader = PTBXLDataLoader()
@@ -38,15 +37,12 @@ class TestPTBXLDiagnostics(unittest.TestCase):
         self.assertEqual(len(self.summary), 15)
 
         self.assertTrue(
-            (self.summary["class_count"] <=
-             self.summary["labeled_ecgs"]).all()
+            (self.summary["class_count"] <= self.summary["labeled_ecgs"]).all()
         )
 
     def test_labeled_and_unlabeled_counts(self):
         for split_name, split_metadata in self.splits.items():
-            rows = self.summary[
-                self.summary["split"] == split_name
-            ]
+            rows = self.summary[self.summary["split"] == split_name]
 
             total = len(split_metadata)
             labeled = int(rows["labeled_ecgs"].iloc[0])

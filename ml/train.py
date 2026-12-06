@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """Train ADR-08's CPU-capable multi-label ECG ResNet on official folds."""
 
 from __future__ import annotations
@@ -24,10 +25,15 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from ai_data.ptbxl.dataset import DEFAULT_DATASET_ROOT, PTBXLDataLoader
 from ml._prepare_worker import initialize_worker, prepare_record
 from ml.model import ECGResNet1D, parameter_count
+from saam.dsp.fir_fixed import coef_id
 
 SUPERCLASSES = ("NORM", "MI", "STTC", "CD", "HYP")
-DEFAULT_CACHE = REPOSITORY_ROOT / "ml" / "cache" / "ptbxl-prepared-v1"
-DEFAULT_WEIGHTS = REPOSITORY_ROOT / "ml" / "artifacts" / "ecg-cnn1d-1.0.0.pt"
+DEFAULT_CACHE = (
+    REPOSITORY_ROOT / "ml" / "cache" / f"ptbxl-prepared-{coef_id()}-folds1-9"
+)
+DEFAULT_WEIGHTS = (
+    REPOSITORY_ROOT / "ml" / "artifacts" / coef_id() / "ecg-cnn1d-1.0.0.pt"
+)
 
 
 def set_seed(seed: int) -> None:
@@ -88,9 +94,21 @@ def prepare_fold_cache(
     labels_path = cache_dir / "labels.npy"
     ids_path = cache_dir / "ecg_ids.npy"
     exclusions_path = cache_dir / "excluded_ecg_ids.json"
+    provenance_path = cache_dir / "fir_coef_id"
+    identifier = coef_id()
+    if signals_path.exists() and (
+        not provenance_path.is_file()
+        or provenance_path.read_text().strip() != identifier
+    ):
+        raise ValueError("Le cache de préparation ne correspond pas au FIR retenu.")
 
-    if any(path.exists() for path in (signals_path, labels_path, ids_path, exclusions_path)):
-        if not all(path.is_file() for path in (signals_path, labels_path, ids_path, exclusions_path)):
+    if any(
+        path.exists() for path in (signals_path, labels_path, ids_path, exclusions_path)
+    ):
+        if not all(
+            path.is_file()
+            for path in (signals_path, labels_path, ids_path, exclusions_path)
+        ):
             raise FileExistsError(f"Incomplete prepared cache at {cache_dir}")
         signals = np.load(signals_path, mmap_mode="r", allow_pickle=False)
         labels = np.load(labels_path, mmap_mode="r", allow_pickle=False)
@@ -101,21 +119,29 @@ def prepare_fold_cache(
             [ecg_id for ecg_id in expected_ids if str(int(ecg_id)) not in excluded],
             dtype=np.int64,
         )
-        if signals.shape != (len(selected), 12, 1000) or labels.shape != (
-            len(ids), len(SUPERCLASSES)
-        ) or not np.array_equal(ids, expected_valid_ids):
-            raise ValueError(f"Prepared cache does not match current PTB-XL folds: {cache_dir}")
+        if (
+            signals.shape != (len(selected), 12, 1000)
+            or labels.shape != (len(ids), len(SUPERCLASSES))
+            or not np.array_equal(ids, expected_valid_ids)
+        ):
+            raise ValueError(
+                f"Prepared cache does not match current PTB-XL folds: {cache_dir}"
+            )
         return signals, labels, {name: len(rows) for name, rows in splits.items()}
 
     temp_signals = cache_dir / ".signals.npy.incomplete"
     temp_labels = cache_dir / ".labels.incomplete.npy"
     temp_ids = cache_dir / ".ecg_ids.incomplete.npy"
     temp_exclusions = cache_dir / ".excluded_ecg_ids.incomplete.json"
-    if any(path.exists() for path in (temp_signals, temp_labels, temp_ids, temp_exclusions)):
+    if any(
+        path.exists() for path in (temp_signals, temp_labels, temp_ids, temp_exclusions)
+    ):
         raise FileExistsError(f"Interrupted prepared cache exists at {cache_dir}")
 
     signals = np.lib.format.open_memmap(
-        temp_signals, mode="w+", dtype=np.float32,
+        temp_signals,
+        mode="w+",
+        dtype=np.float32,
         shape=(len(selected), 12, 1000),
     )
     targets = _labels(selected, statements)
@@ -134,7 +160,9 @@ def prepare_fold_cache(
             executor.map(prepare_record, record_ids, chunksize=8)
         ):
             if signal is None:
-                excluded[str(int(selected.index[index]))] = exclusion_reason or "rejected"
+                excluded[str(int(selected.index[index]))] = (
+                    exclusion_reason or "rejected"
+                )
             else:
                 signals[len(valid_positions)] = signal
                 valid_positions.append(index)
@@ -153,15 +181,18 @@ def prepare_fold_cache(
     np.save(temp_labels, targets[valid_positions], allow_pickle=False)
     np.save(temp_ids, valid_ids, allow_pickle=False)
     temp_exclusions.write_text(json.dumps(excluded, sort_keys=True), encoding="utf-8")
+    provenance_path.write_text(identifier + "\n", encoding="ascii")
     # Publish the cache only after its signals, labels, IDs and exclusions are ready.
     temp_signals.replace(signals_path)
     temp_labels.replace(labels_path)
     temp_ids.replace(ids_path)
     temp_exclusions.replace(exclusions_path)
     signals = np.load(signals_path, mmap_mode="r", allow_pickle=False)
-    return signals, np.load(labels_path, mmap_mode="r", allow_pickle=False), {
-        name: len(rows) for name, rows in splits.items()
-    }
+    return (
+        signals,
+        np.load(labels_path, mmap_mode="r", allow_pickle=False),
+        {name: len(rows) for name, rows in splits.items()},
+    )
 
 
 def _epoch(
@@ -190,8 +221,9 @@ def _epoch(
     return total_loss / total_samples
 
 
-def _loss_on_batch(model: nn.Module, loss_fn: nn.Module, values: torch.Tensor,
-                   labels: torch.Tensor) -> float:
+def _loss_on_batch(
+    model: nn.Module, loss_fn: nn.Module, values: torch.Tensor, labels: torch.Tensor
+) -> float:
     model.eval()
     with torch.inference_mode():
         return float(loss_fn(model(values), labels))
@@ -235,10 +267,15 @@ def train(
     )
     generator = torch.Generator().manual_seed(seed)
     training_loader = DataLoader(
-        training_data, batch_size=batch_size, shuffle=True, generator=generator,
+        training_data,
+        batch_size=batch_size,
+        shuffle=True,
+        generator=generator,
     )
     validation_loader = DataLoader(
-        validation_data, batch_size=batch_size, shuffle=False,
+        validation_data,
+        batch_size=batch_size,
+        shuffle=False,
     )
     model = ECGResNet1D()
     if parameter_count(model) > 600_000:
@@ -257,13 +294,15 @@ def train(
         train_loss = _epoch(model, training_loader, loss_fn, optimizer)
         validation_loss = _epoch(model, validation_loader, loss_fn, None)
         fixed_loss_after = _loss_on_batch(model, loss_fn, fixed_values, fixed_labels)
-        history.append({
-            "epoch": epoch_index + 1,
-            "train_bce_loss": train_loss,
-            "validation_bce_loss": validation_loss,
-            "fixed_batch_train_bce_before": fixed_loss_before,
-            "fixed_batch_train_bce_after": fixed_loss_after,
-        })
+        history.append(
+            {
+                "epoch": epoch_index + 1,
+                "train_bce_loss": train_loss,
+                "validation_bce_loss": validation_loss,
+                "fixed_batch_train_bce_before": fixed_loss_before,
+                "fixed_batch_train_bce_after": fixed_loss_after,
+            }
+        )
         print(json.dumps(history[-1], sort_keys=True), flush=True)
 
     weights_path.parent.mkdir(parents=True, exist_ok=True)
@@ -285,6 +324,7 @@ def train(
         "dataset": "PTB-XL",
         "dataset_version": "1.0.3",
         "preparation": "saam.dsp.prepare.prepare_ecg",
+        "fir_coef_id": coef_id(),
         "rejected_records": exclusions,
     }
     versions = {
@@ -297,13 +337,16 @@ def train(
     model.eval()
     with torch.inference_mode():
         expected_probe = model(probe)
-    torch.save({
-        "state_dict": model.state_dict(),
-        "config": config,
-        "versions": versions,
-        "history": history,
-        "rejected_record_count": len(exclusions),
-    }, temporary_weights)
+    torch.save(
+        {
+            "state_dict": model.state_dict(),
+            "config": config,
+            "versions": versions,
+            "history": history,
+            "rejected_record_count": len(exclusions),
+        },
+        temporary_weights,
+    )
     reloaded = ECGResNet1D()
     checkpoint = torch.load(temporary_weights, map_location="cpu", weights_only=True)
     reloaded.load_state_dict(checkpoint["state_dict"])
@@ -312,7 +355,9 @@ def train(
         actual_probe = reloaded(probe)
     if not torch.equal(expected_probe, actual_probe):
         temporary_weights.unlink()
-        raise RuntimeError("Reloaded checkpoint does not reproduce its probe prediction")
+        raise RuntimeError(
+            "Reloaded checkpoint does not reproduce its probe prediction"
+        )
     if weights_path.exists():
         temporary_weights.unlink()
         raise FileExistsError(f"Refusing to overwrite model weights: {weights_path}")
@@ -329,10 +374,12 @@ def train(
         "validation_examples": len(validation_indices),
         "rejected_record_count": len(exclusions),
         "history": history,
-        "weights": str(weights_path),
+        "weights": weights_path.name,
         "reload_prediction_check": "passed",
     }
-    temporary_config.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
+    temporary_config.write_text(
+        json.dumps(result, indent=2, sort_keys=True), encoding="utf-8"
+    )
     temporary_config.replace(config_path)
     print(json.dumps(result, indent=2, sort_keys=True))
     return result

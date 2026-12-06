@@ -5,13 +5,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from saam.agents.ingestion import (
+from saam.pipeline.agents.ingestion import (
     LEADS,
     IngestionResult,
     ingest_ecg,
     new_case_id,
 )
-from saam.agents.preparation import prepare_case
+from saam.pipeline.agents.preparation import prepare_case
 
 CASE_ID = "CASE-12345678-1234-1234-1234-123456789abc"
 

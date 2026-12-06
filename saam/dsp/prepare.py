@@ -1,4 +1,3 @@
-import json
 from fractions import Fraction
 from pathlib import Path
 
@@ -8,13 +7,25 @@ from scipy.signal import butter, resample_poly, sosfiltfilt
 from saam.dsp.fir_fixed import (
     FS,
     OUTPUT_SAMPLES,
+    coef_id,
     fir_fixed_point_multilead,
+    load_coeffs,
 )
 
 LEAD_COUNT = 12
 LEAD_NAMES = (
-    "I", "II", "III", "AVR", "AVL", "AVF",
-    "V1", "V2", "V3", "V4", "V5", "V6",
+    "I",
+    "II",
+    "III",
+    "AVR",
+    "AVL",
+    "AVF",
+    "V1",
+    "V2",
+    "V3",
+    "V4",
+    "V5",
+    "V6",
 )
 DURATION_SECONDS = 10
 OUTPUT_FS = 100
@@ -26,60 +37,20 @@ HIGH_PASS_ORDER = 2
 INT16_MIN = -32768
 INT16_MAX = 32767
 
-COEFFICIENTS_PATH = (
-    Path(__file__).resolve().parent / "fir_coeffs.json"
-)
+COEFFICIENTS_PATH = Path(__file__).resolve().parent / "fir_coeffs.json"
 
 
 def load_fir_coefficients(path=COEFFICIENTS_PATH):
-    """Load the generated FIR coefficient set."""
+    """Charge la référence FIR commune au logiciel et au VHDL."""
     path = Path(path)
-
-    with path.open("r", encoding="utf-8") as file:
-        data = json.load(file)
-
-    required = {
-        "sample_rate_hz",
-        "num_taps",
-        "q_format",
-        "decimation_factor",
-        "coefficients_q15",
-        "fir_coef_id",
-    }
-
-    missing = required.difference(data)
-    if missing:
-        raise ValueError(
-            f"Missing FIR coefficient fields: {sorted(missing)}"
-        )
-
-    if data["sample_rate_hz"] != FS:
-        raise ValueError("FIR sample rate does not match the DSP contract")
-
-    if data["decimation_factor"] != 5:
-        raise ValueError("Unexpected FIR decimation factor")
-
-    if data["q_format"] != "Q1.15":
-        raise ValueError("FIR coefficients must use Q1.15 format")
-
-    coefficients = np.asarray(
-        data["coefficients_q15"],
-        dtype=np.int64,
-    )
-
-    if len(coefficients) != data["num_taps"]:
-        raise ValueError("FIR coefficient count does not match num_taps")
-
-    return coefficients, data["fir_coef_id"]
+    return np.asarray(load_coeffs(path), dtype=np.int64), coef_id(path)
 
 
 def _validate_signal(signal_mV, sampling_rate, units):
     signal = np.asarray(signal_mV, dtype=np.float64)
 
     if signal.ndim != 2 or signal.shape[1] != LEAD_COUNT:
-        raise ValueError(
-            "signal_mV must have shape (samples, 12)"
-        )
+        raise ValueError("signal_mV must have shape (samples, 12)")
 
     if not isinstance(sampling_rate, (int, float)):
         raise TypeError("sampling_rate must be numeric")
@@ -129,7 +100,7 @@ def assess_signal_quality(signal_mV, sampling_rate, units=None):
             "quality_score": finite_quality,
             "per_lead_quality": {
                 lead: float(score)
-                for lead, score in zip(LEAD_NAMES, finite_per_lead)
+                for lead, score in zip(LEAD_NAMES, finite_per_lead, strict=True)
             },
             "invalid_samples": int(np.count_nonzero(~finite_mask)),
             "invalid_reason": "non_finite",
@@ -138,11 +109,7 @@ def assess_signal_quality(signal_mV, sampling_rate, units=None):
     signal = _resample_and_trim(signal, sampling_rate)
     with np.errstate(over="ignore", invalid="ignore"):
         scaled = np.rint(signal * 1000.0)
-    valid_mask = (
-        np.isfinite(scaled)
-        & (scaled >= INT16_MIN)
-        & (scaled <= INT16_MAX)
-    )
+    valid_mask = np.isfinite(scaled) & (scaled >= INT16_MIN) & (scaled <= INT16_MAX)
     valid_per_lead = valid_mask.mean(axis=0)
     quality_score = float(valid_per_lead.min())
     invalid_samples = int(np.count_nonzero(~valid_mask))
@@ -151,7 +118,7 @@ def assess_signal_quality(signal_mV, sampling_rate, units=None):
         "quality_score": quality_score,
         "per_lead_quality": {
             lead: float(score)
-            for lead, score in zip(LEAD_NAMES, valid_per_lead)
+            for lead, score in zip(LEAD_NAMES, valid_per_lead, strict=True)
         },
         "invalid_samples": invalid_samples,
         "invalid_reason": "out_of_range" if invalid_samples else None,
@@ -214,11 +181,7 @@ def prepare_ecg(
     with np.errstate(over="ignore", invalid="ignore"):
         scaled = np.rint(signal * 1000.0)
 
-    valid_mask = (
-        np.isfinite(scaled)
-        & (scaled >= INT16_MIN)
-        & (scaled <= INT16_MAX)
-    )
+    valid_mask = np.isfinite(scaled) & (scaled >= INT16_MIN) & (scaled <= INT16_MAX)
 
     valid_per_lead = valid_mask.mean(axis=0)
     quality_score = float(valid_per_lead.min())
@@ -279,9 +242,7 @@ def prepare_ecg(
     standard_deviations = filtered.std(axis=1, keepdims=True)
 
     if np.any(standard_deviations == 0):
-        raise ValueError(
-            "Cannot z-score a lead with zero standard deviation"
-        )
+        raise ValueError("Cannot z-score a lead with zero standard deviation")
 
     normalized = (filtered - means) / standard_deviations
 
