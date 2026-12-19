@@ -50,8 +50,8 @@ function parsed(json: string): Record<string, unknown> {
   return JSON.parse(json) as Record<string, unknown>;
 }
 
-describe("the contract exposes RegisterModel and GetModel next to the artifact transactions", () => {
-  test("five transactions: three submit and evaluate pairs as TRD 8.2 lists them", () => {
+describe("the contract exposes model registration and receipt transactions", () => {
+  test("seven transactions include artifact and model receipts", () => {
     const transactions = Reflect.getMetadata("fabric:transactions", Provenance.prototype) as {
       name: string;
       tag: string[];
@@ -73,6 +73,7 @@ describe("the contract exposes RegisterModel and GetModel next to the artifact t
       GetCaseHistory: { kind: "evaluate", parameters: ["caseId"] },
       RegisterModel: { kind: "submit", parameters: ["json"] },
       GetModel: { kind: "evaluate", parameters: ["name", "version"] },
+      GetModelReceipt: { kind: "evaluate", parameters: ["name", "version"] },
     });
   });
 });
