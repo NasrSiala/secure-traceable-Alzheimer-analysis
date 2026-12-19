@@ -10,6 +10,7 @@ from .management import (
     list_models,
     validation_threshold,
 )
+from .models import verified_model
 
 __all__ = [
     "ModelNotAnchored",
@@ -20,4 +21,5 @@ __all__ = [
     "create_validation_config",
     "list_models",
     "validation_threshold",
+    "verified_model",
 ]

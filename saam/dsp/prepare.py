@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -10,10 +11,26 @@ from scipy.signal import butter, resample_poly, sosfiltfilt
 from saam.dsp.fir_fixed import (
     FS,
     OUTPUT_SAMPLES,
+    coef_id,
     fir_fixed_point_multilead,
+    load_coeffs,
 )
 
 LEAD_COUNT = 12
+LEAD_NAMES = (
+    "I",
+    "II",
+    "III",
+    "AVR",
+    "AVL",
+    "AVF",
+    "V1",
+    "V2",
+    "V3",
+    "V4",
+    "V5",
+    "V6",
+)
 DURATION_SECONDS = 10
 OUTPUT_FS = 100
 ALIGNMENT_SAMPLES = 11
@@ -32,6 +49,8 @@ def load_fir_coefficients(
 ) -> tuple[NDArray[np.int64], str]:
     """Load the generated FIR coefficient set."""
     path = Path(path)
+    if path.resolve() == COEFFICIENTS_PATH.resolve():
+        return np.asarray(load_coeffs(), dtype=np.int64), coef_id()
 
     with path.open("r", encoding="utf-8") as file:
         data = json.load(file)
@@ -70,7 +89,7 @@ def load_fir_coefficients(
 
 
 def _validate_signal(
-    signal_mV: ArrayLike, sampling_rate: float, units: list[str] | None
+    signal_mV: ArrayLike, sampling_rate: float, units: Sequence[str] | None
 ) -> NDArray[np.float64]:
     signal = np.asarray(signal_mV, dtype=np.float64)
 
@@ -96,10 +115,70 @@ def _validate_signal(
     return signal
 
 
+def _resample_and_trim(
+    signal: NDArray[np.float64], sampling_rate: float
+) -> NDArray[np.float64]:
+    if float(sampling_rate) != FS:
+        ratio = Fraction(FS / float(sampling_rate)).limit_denominator(10000)
+        signal = resample_poly(
+            signal,
+            up=ratio.numerator,
+            down=ratio.denominator,
+            axis=0,
+        )
+
+    required_samples = FS * DURATION_SECONDS
+    if signal.shape[0] < required_samples:
+        raise ValueError("Resampled signal contains fewer than 5000 samples")
+
+    return signal[:required_samples, :]
+
+
+def assess_signal_quality(
+    signal_mV: ArrayLike,
+    sampling_rate: float,
+    units: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Assess the production quality score without repairing invalid samples."""
+    signal = _validate_signal(signal_mV, sampling_rate, units)
+    finite_mask = np.isfinite(signal)
+    finite_per_lead = finite_mask.mean(axis=0)
+    finite_quality = float(finite_per_lead.min())
+
+    if not finite_mask.all():
+        return {
+            "quality_score": finite_quality,
+            "per_lead_quality": {
+                lead: float(score)
+                for lead, score in zip(LEAD_NAMES, finite_per_lead, strict=True)
+            },
+            "invalid_samples": int(np.count_nonzero(~finite_mask)),
+            "invalid_reason": "non_finite",
+        }
+
+    signal = _resample_and_trim(signal, sampling_rate)
+    with np.errstate(over="ignore", invalid="ignore"):
+        scaled = np.rint(signal * 1000.0)
+    valid_mask = np.isfinite(scaled) & (scaled >= INT16_MIN) & (scaled <= INT16_MAX)
+    valid_per_lead = valid_mask.mean(axis=0)
+    quality_score = float(valid_per_lead.min())
+    invalid_samples = int(np.count_nonzero(~valid_mask))
+
+    return {
+        "quality_score": quality_score,
+        "per_lead_quality": {
+            lead: float(score)
+            for lead, score in zip(LEAD_NAMES, valid_per_lead, strict=True)
+        },
+        "invalid_samples": invalid_samples,
+        "invalid_reason": "out_of_range" if invalid_samples else None,
+    }
+
+
 def prepare_ecg(
     signal_mV: ArrayLike,
     sampling_rate: float,
-    units: list[str] | None = None,
+    units: Sequence[str] | None = None,
     quality_min: float = QUALITY_MIN,
 ) -> dict[str, Any]:
     """
@@ -145,26 +224,12 @@ def prepare_ecg(
             "Processing stopped without replacing samples."
         )
 
-    # Resample to 500 Hz when necessary.
-    if float(sampling_rate) != FS:
-        ratio = Fraction(FS / float(sampling_rate)).limit_denominator(10000)
-        signal = resample_poly(
-            signal,
-            up=ratio.numerator,
-            down=ratio.denominator,
-            axis=0,
-        )
-
-    required_samples = FS * DURATION_SECONDS
-
-    if signal.shape[0] < required_samples:
-        raise ValueError("Resampled signal contains fewer than 5000 samples")
-
-    # Keep the first ten seconds.
-    signal = signal[:required_samples, :]
+    # Resample to 500 Hz and keep the first ten seconds.
+    signal = _resample_and_trim(signal, sampling_rate)
 
     # Convert mV to signed int16 according to the architecture.
-    scaled = np.rint(signal * 1000.0)
+    with np.errstate(over="ignore", invalid="ignore"):
+        scaled = np.rint(signal * 1000.0)
 
     valid_mask = np.isfinite(scaled) & (scaled >= INT16_MIN) & (scaled <= INT16_MAX)
 

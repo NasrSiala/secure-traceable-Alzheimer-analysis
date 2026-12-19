@@ -287,7 +287,15 @@ export function buildApp(options: {
         const { name, version } = request.params as { name: string; version: string };
         try {
           const raw = await options.ledger.getModel(identity, name, version);
-          return reply.code(200).send(JSON.parse(raw) as unknown);
+          const record = JSON.parse(raw) as { sha256: string };
+          if (options.ledger.modelReceipt) {
+            const receipt = JSON.parse(await options.ledger.modelReceipt(identity, name, version)) as { txId: string; sha256: string };
+            if (!/^[0-9a-f]{64}$/.test(receipt.txId) || receipt.sha256 !== record.sha256) {
+              throw new Error("invalid model transaction receipt");
+            }
+            reply.header("X-Fabric-Transaction-Id", receipt.txId);
+          }
+          return reply.code(200).send(record);
         } catch (error) {
           await sendFailure(reply, "GetModel", error);
           return undefined;

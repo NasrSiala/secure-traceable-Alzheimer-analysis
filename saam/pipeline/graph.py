@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, TypedDict, cast
 from uuid import uuid4
 
@@ -20,6 +21,7 @@ from psycopg.types.json import Jsonb
 
 from saam.audit.events import pipeline_completed
 from saam.cases import CaseService, InvalidTransition, Job
+from saam.registry.management import ModelNotAnchored
 from saam.traceability import (
     AnchoringError,
     Artifact,
@@ -28,6 +30,7 @@ from saam.traceability import (
     UploadStaging,
     json_file,
 )
+from saam.traceability.pseudonymization import REMOVED_FIELDS, pseudonymize_upload
 
 STAGES = (
     "ingestion",
@@ -68,6 +71,12 @@ class CaseState(TypedDict, total=False):
     status: str
     decision: str
     errors: list[str]
+    halt: bool
+    reason: str
+    model_version: str
+    predicted_class: str
+    confidence: float
+    quality_score: float
 
 
 @dataclass(frozen=True)
@@ -75,6 +84,12 @@ class AgentOutput:
     files: tuple[ArtifactFile, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
     decision: str | None = None
+    halt: bool = False
+    reason: str | None = None
+    model_version: str | None = None
+    predicted_class: str | None = None
+    confidence: float | None = None
+    quality_score: float | None = None
 
 
 Agent = Callable[[str, CaseState, dict[str, tuple[str, bytes]]], AgentOutput]
@@ -166,7 +181,7 @@ class GraphRunner:
                         return END
                     return (
                         "finalization"
-                        if state.get("decision") == "rejete"
+                        if state.get("decision") == "rejete" or state.get("halt")
                         else following
                     )
 
@@ -177,6 +192,11 @@ class GraphRunner:
 
     @classmethod
     def from_environment(cls) -> GraphRunner:
+        from .agents.final import explanation_agent, finalization_agent
+        from .agents.prediction import features_agent, prediction_agent
+        from .agents.preparation import preparation_agent
+        from .agents.validation import validation_agent
+
         cases = CaseService(os.environ.get("DATABASE_URL_WORKER", ""))
         tools: dict[str, TraceabilityTool] = {}
         try:
@@ -184,7 +204,25 @@ class GraphRunner:
                 tools[step] = TraceabilityTool.from_environment(
                     step, on_failure=cases.fail_case
                 )
-            return cls(cases, UploadStaging.from_environment(), tools)
+            return cls(
+                cases,
+                UploadStaging.from_environment(),
+                tools,
+                agents={
+                    "preparation": partial(preparation_agent, cases=cases),
+                    "features": features_agent,
+                    "prediction": partial(
+                        prediction_agent, cases=cases, trace=tools["prediction"]
+                    ),
+                    "validation": partial(
+                        validation_agent, cases=cases, trace=tools["validation"]
+                    ),
+                    "explanation": partial(
+                        explanation_agent, trace=tools["explanation"]
+                    ),
+                    "finalization": finalization_agent,
+                },
+            )
         except BaseException:
             for tool in tools.values():
                 close = getattr(tool.ledger, "close", None)
@@ -242,10 +280,12 @@ class GraphRunner:
                     output_id,
                     {
                         "succes": "Étape terminée.",
-                        "echec": "Étape interrompue.",
+                        "echec": state.get("reason", "Étape interrompue."),
                         "ignore": "Étape non exécutée.",
                     }[status],
-                    Jsonb({"simulation": True}),
+                    Jsonb(
+                        {"simulation": step != "ingestion" and step not in self.agents}
+                    ),
                     started,
                     max(0, duration),
                 ),
@@ -287,19 +327,40 @@ class GraphRunner:
         failed = False
         try:
             if step == "ingestion":
-                _, files = self.uploads.read(state["case_id"])
-            elif parent:
-                manifest = self.tools[step].read_manifest(parent)
-                files = {
-                    f["name"]: (
-                        f["media_type"],
-                        self.tools[step].read(parent, f["name"]),
+                summary, files = self.uploads.read(state["case_id"])
+                files, removed = pseudonymize_upload(files)
+                agent = self.agents.get(step)
+                if agent is not None:
+                    output = agent(step, updated, files)
+                else:
+                    removed.update(
+                        field
+                        for field in summary.get("removed_fields", [])
+                        if isinstance(field, str) and field in REMOVED_FIELDS
                     )
-                    for f in manifest["files"]
-                }
+                    output = AgentOutput(
+                        files=tuple(
+                            ArtifactFile(name, media_type, data)
+                            for name, (media_type, data) in files.items()
+                        ),
+                        metadata={
+                            "ecg_format": "wfdb" if "ecg.hea" in files else "csv",
+                            "sampling_hz": int(summary["sampling_hz"]),
+                            "removed_fields": sorted(removed),
+                        },
+                    )
             else:
                 files = {}
-            output = self.agents.get(step, fake_agent)(step, updated, files)
+                if parent:
+                    manifest = self.tools[step].read_manifest(parent)
+                    files = {
+                        f["name"]: (
+                            f["media_type"],
+                            self.tools[step].read(parent, f["name"]),
+                        )
+                        for f in manifest["files"]
+                    }
+                output = self.agents.get(step, fake_agent)(step, updated, files)
             if output.decision is not None and output.decision not in {
                 "accepte",
                 "revision_requise",
@@ -319,9 +380,13 @@ class GraphRunner:
                 int((time.perf_counter() - clock) * 1000),
             )
             return updated
-        except Exception:
+        except Exception as error:
             failed = True
             updated["errors"].append(step + ":AGENT_FAILURE")
+            if step == "preparation":
+                updated["reason"] = "préparation impossible"
+            elif isinstance(error, ModelNotAnchored):
+                updated["reason"] = "modèle non vérifiable"
             updated["decision"] = "rejete"
             output = AgentOutput(
                 metadata={"simulation": True, "input_unavailable": True}
@@ -338,6 +403,18 @@ class GraphRunner:
                 )
                 self.skips(updated, step)
                 return updated
+        if output.model_version is not None:
+            updated["model_version"] = output.model_version
+        if output.predicted_class is not None:
+            updated["predicted_class"] = output.predicted_class
+        if output.confidence is not None:
+            updated["confidence"] = output.confidence
+        if output.quality_score is not None:
+            updated["quality_score"] = output.quality_score
+        if output.halt:
+            updated["halt"] = True
+        if output.reason:
+            updated["reason"] = output.reason
         if output.decision == "rejete":
             updated["decision"] = "rejete"
             updated["errors"].append(step + ":REJECTED")
@@ -356,10 +433,17 @@ class GraphRunner:
                 "reason_codes": updated["errors"],
                 "message": "Pipeline factice — pas un diagnostic médical.",
             }
-            output = AgentOutput(
-                (json_file("final_result.json", payload),),
-                {"simulation": True},
-            )
+            if updated.get("reason"):
+                payload["reason"] = updated["reason"]
+            if (
+                failed
+                or output.decision != decision
+                or not any(file.name == "final_result.json" for file in output.files)
+            ):
+                output = AgentOutput(
+                    (json_file("final_result.json", payload),),
+                    {"simulation": True},
+                )
         if (
             self.interrupted.is_set()
             or (self.stop and self.stop.is_set())
@@ -373,6 +457,8 @@ class GraphRunner:
             step,
             datetime.fromisoformat(state["artifact_time"]),
             parent_id=parent,
+            software_version=os.environ.get("SAAM_SOFTWARE_VERSION", "0.1.0"),
+            model_version=updated.get("model_version"),
             files=output.files,
             metadata=output.metadata,
         )
@@ -413,6 +499,10 @@ class GraphRunner:
                     state["case_id"],
                     updated["decision"],
                     job=job,
+                    predicted_class=updated.get("predicted_class"),
+                    confidence=updated.get("confidence"),
+                    quality_score=updated.get("quality_score"),
+                    error_message=updated.get("reason"),
                     on_complete=lambda db, duration: pipeline_completed(
                         db, job.case_id, updated["decision"], duration
                     ),
@@ -420,7 +510,7 @@ class GraphRunner:
             except InvalidTransition:
                 raise WorkerInterrupted("Lease perdu.") from None
             updated["status"] = "termine"
-        elif updated["decision"] == "rejete":
+        elif updated["decision"] == "rejete" or updated.get("halt"):
             self.skips(updated, step)
         return updated
 

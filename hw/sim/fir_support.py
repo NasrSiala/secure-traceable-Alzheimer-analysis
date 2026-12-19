@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """Shared FIR vectors for the cocotb bench and the xsim vector file.
 
 The oracle is saam.dsp.fir_fixed.filter_decimate. Twenty int16 signals, each

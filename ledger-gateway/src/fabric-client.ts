@@ -21,6 +21,7 @@ export interface LedgerSession extends ArtifactLedger {
   history(identity: string, caseId: string): Promise<string>;
   registerModel(identity: string, payload: string): Promise<string>;
   getModel(identity: string, name: string, version: string): Promise<string>;
+  modelReceipt?(identity: string, name: string, version: string): Promise<string>;
 }
 
 export interface LedgerSettings {
@@ -180,6 +181,7 @@ export async function connectLedger(
     history: (identity, caseId) => evaluate(identity, "GetCaseHistory", caseId),
     registerModel: (identity, payload) => submit(identity, "RegisterModel", payload),
     getModel: (identity, name, version) => evaluate(identity, "GetModel", name, version),
+    modelReceipt: (identity, name, version) => evaluate(identity, "GetModelReceipt", name, version),
     close(): void {
       closed = true;
       for (const session of opened) {

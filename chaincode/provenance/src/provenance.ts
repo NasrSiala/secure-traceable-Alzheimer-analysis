@@ -278,6 +278,25 @@ export class Provenance extends Contract {
   }
 
   @Transaction(false)
+  public async GetModelReceipt(ctx: Context, name: string, version: string): Promise<string> {
+    const raw = await this.GetModel(ctx, name, version);
+    const key = ctx.stub.createCompositeKey(MODEL_KEY, [name, version]);
+    const iterator = await ctx.stub.getHistoryForKey(key);
+    try {
+      const first = await iterator.next();
+      if (first.done || !first.value || first.value.isDelete ||
+          !/^[0-9a-f]{64}$/.test(first.value.txId) ||
+          !Buffer.from(first.value.value).equals(Buffer.from(raw))) {
+        fail("INTEGRITY", "model transaction receipt is unavailable");
+      }
+      const model = JSON.parse(raw) as ModelRecord;
+      return JSON.stringify({ txId: first.value.txId, sha256: model.sha256 });
+    } finally {
+      await iterator.close();
+    }
+  }
+
+  @Transaction(false)
   public async GetModel(ctx: Context, name: string, version: string): Promise<string> {
     requireModelName(name);
     requireModelVersion(version);

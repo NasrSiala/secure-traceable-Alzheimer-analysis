@@ -1,0 +1,23 @@
+version: v1
+classes:
+  NORM:
+    - ECG normal
+    - normal ECG
+    - normales EKG
+  MI:
+    - infarctus
+    - myocardial infarction
+    - myokardinfarkt
+  STTC:
+    - altération ST-T
+    - st-t changes
+    - st-t veraenderungen
+    - st-t veränderungen
+  CD:
+    - bloc de branche
+    - bundle branch block
+    - schenkelblock
+  HYP:
+    - hypertrophie ventriculaire
+    - ventricular hypertrophy
+    - ventrikelhypertrophie

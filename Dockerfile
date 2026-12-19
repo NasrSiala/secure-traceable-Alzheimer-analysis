@@ -29,6 +29,7 @@ EXPOSE 8000
 CMD ["uvicorn", "saam.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*"]
 
 FROM backend-base AS worker
+COPY config/lexicon.yaml ./config/lexicon.yaml
 COPY scripts/tamper.py ./scripts/tamper.py
 CMD ["python", "-m", "saam.pipeline.worker"]
 

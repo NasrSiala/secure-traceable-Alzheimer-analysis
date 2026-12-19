@@ -73,6 +73,7 @@ services:
       AGENT_TOKEN_FINALIZATION: ${AGENT_TOKEN_FINALIZATION:?Jeton finalization requis}
       WORKER_STATUS_FILE: /run/saam/worker.json
       WORKER_CONCURRENCY: '1'
+      SAAM_SOFTWARE_VERSION: ${SAAM_SOFTWARE_VERSION:-0.1.0}
     secrets:
       - source: artifact-key
         target: artifact-key.hex
@@ -80,6 +81,7 @@ services:
       - worker-status:/run/saam
       - artifact-store:/data/artifacts
       - uploads:/data/uploads:ro
+      - ./ml/artifacts:/app/ml/artifacts:ro
     depends_on:
       postgres: {condition: service_healthy}
     healthcheck:

@@ -133,6 +133,10 @@ class CaseService:
         decision: str,
         *,
         job: Job,
+        predicted_class: str | None = None,
+        confidence: float | None = None,
+        quality_score: float | None = None,
+        error_message: str | None = None,
         on_complete: Callable[[psycopg.Connection[dict[str, Any]], int], None]
         | None = None,
     ) -> None:
@@ -146,8 +150,20 @@ class CaseService:
             if not lease:
                 raise InvalidTransition("Le worker ne détient plus ce job.")
             row = db.execute(
-                "UPDATE cases SET status='termine',decision=%s,completed_at=now() WHERE id=%s AND status='en_cours' RETURNING created_at,completed_at",
-                (decision, case_id),
+                """UPDATE cases SET status='termine', decision=%s, completed_at=now(),
+                       predicted_class=coalesce(%s, predicted_class),
+                       confidence=coalesce(%s, confidence),
+                       quality_score=coalesce(%s, quality_score),
+                       error_message=coalesce(%s, error_message)
+                   WHERE id=%s AND status='en_cours' RETURNING created_at,completed_at""",
+                (
+                    decision,
+                    predicted_class,
+                    confidence,
+                    quality_score,
+                    error_message,
+                    case_id,
+                ),
             ).fetchone()
             if not row:
                 raise InvalidTransition("Le cas ne peut pas être terminé.")

@@ -10,7 +10,12 @@ from __future__ import annotations
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, RisingEdge
-from fir_support import INPUT_LENGTH, OUTPUT_LENGTH, SIGNAL_COUNT, signals
+from fir_support import (
+    INPUT_LENGTH,
+    OUTPUT_LENGTH,
+    SIGNAL_COUNT,
+    signals,
+)
 
 from saam.dsp.fir_fixed import coef_id, filter_decimate
 
