@@ -74,7 +74,9 @@ def summarize(samples: Sequence[float]) -> dict[str, float]:
     }
 
 
-def fold10_pairs(data_dir: Path, count: int = PIPELINE_COUNT) -> list[tuple[int, tuple[Path, Path]]]:
+def fold10_pairs(
+    data_dir: Path, count: int = PIPELINE_COUNT
+) -> list[tuple[int, tuple[Path, Path]]]:
     metadata_path = data_dir / "ptbxl_database.csv"
     if not metadata_path.is_file():
         raise FileNotFoundError(f"Métadonnées PTB-XL introuvables : {metadata_path}")
@@ -116,9 +118,7 @@ def load_config(
     dataset = data_dir or Path(
         values.get("PTBXL_ROOT") or ROOT / "ml" / "data" / "ptb-xl" / "1.0.3"
     )
-    origin = base_url or (
-        f"https://localhost:{values.get('HTTPS_PORT') or '443'}"
-    )
+    origin = base_url or (f"https://localhost:{values.get('HTTPS_PORT') or '443'}")
     url = httpx.URL(origin)
     if (
         url.scheme != "https"
@@ -146,7 +146,9 @@ def load_config(
             )
         readers.append((email, password))
     if len({email.strip().lower() for email, _ in readers}) != READERS:
-        raise ValueError("Les cinq lecteurs du banc doivent être des comptes distincts.")
+        raise ValueError(
+            "Les cinq lecteurs du banc doivent être des comptes distincts."
+        )
     if not case_ref.startswith("CASE-"):
         case_ref = "CASE-" + case_ref
     coverify.load_case_vectors(case_ref)
@@ -168,7 +170,9 @@ def authenticate(
     email = environment.get(prefix + "EMAIL")
     password = environment.get(prefix + "PASSWORD")
     if not email or not password:
-        raise ValueError(f"Configurer les identifiants de démonstration du rôle {role}.")
+        raise ValueError(
+            f"Configurer les identifiants de démonstration du rôle {role}."
+        )
     return authenticate_credentials(client, email, password, role)
 
 
@@ -226,9 +230,7 @@ def create_and_wait(
     path = f"/api/v1/cases/{case_id}"
     deadline = started + timeout
     while True:
-        detail = _json_response(
-            client.get(path, headers=dict(authorization)), 200
-        )
+        detail = _json_response(client.get(path, headers=dict(authorization)), 200)
         status = detail.get("status")
         if status == "termine" and detail.get("final_result") is not None:
             return f"CASE-{case_id}", max(0.0, clock() - started)
@@ -307,9 +309,7 @@ def _metric(samples: Sequence[float], budget: float) -> dict[str, Any]:
 def run_benchmark(config: BenchConfig) -> dict[str, Any]:
     pairs = fold10_pairs(config.data_dir)
     tls = ssl.create_default_context(
-        cafile=str(config.ca_file)
-        if config.ca_file.is_file()
-        else None
+        cafile=str(config.ca_file) if config.ca_file.is_file() else None
     )
     pipeline_samples: list[float] = []
     with httpx.Client(
@@ -419,9 +419,11 @@ def main(argv: list[str] | None = None) -> int:
         print(str(error), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
-    return 0 if all(
-        metric["within_budget"] for metric in result["measurements"].values()
-    ) else 1
+    return (
+        0
+        if all(metric["within_budget"] for metric in result["measurements"].values())
+        else 1
+    )
 
 
 if __name__ == "__main__":

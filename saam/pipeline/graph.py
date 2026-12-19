@@ -253,9 +253,7 @@ class GraphRunner:
         ):
             raise ValueError("Checkpoint incompatible avec l'artefact repris.")
         expected_next = (
-            "finalization"
-            if step == "finalization"
-            else STAGES[STAGES.index(step) + 1]
+            "finalization" if step == "finalization" else STAGES[STAGES.index(step) + 1]
         )
         if state.get("status") == "en_cours":
             if expected_next not in snapshot.next:

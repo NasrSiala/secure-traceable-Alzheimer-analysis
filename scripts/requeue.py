@@ -27,7 +27,9 @@ def requeue_case(cases: CaseService, actor: User, case_ref: str) -> str:
         raise CaseNotFound("Cas introuvable.") from None
     case = cases.get_case(case_id)
     if case["status"] == "erreur_ancrage":
-        raise InvalidTransition("Cas en erreur d'ancrage : utiliser scripts/reanchor.py.")
+        raise InvalidTransition(
+            "Cas en erreur d'ancrage : utiliser scripts/reanchor.py."
+        )
     return cases.requeue_case(case_id, expected_status="erreur")
 
 

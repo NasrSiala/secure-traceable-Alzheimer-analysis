@@ -104,9 +104,7 @@ def run_demo_step(
 
 
 def _print_result(result: dict[str, Any]) -> None:
-    print(
-        f"VERSION {result['bitstream_version']} — COEF_ID {result['coef_id']}"
-    )
+    print(f"VERSION {result['bitstream_version']} — COEF_ID {result['coef_id']}")
     print(f"Carte : {result['manifest_obtained_sha256']}")
     print(f"Registre : {result['manifest_expected_sha256']}")
     print(f"FIR carte : {result['fir_obtained_sha256']}")

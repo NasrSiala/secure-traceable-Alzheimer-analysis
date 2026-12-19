@@ -31,7 +31,9 @@ def reanchor_case(
     case_ref: str,
     store: ArtifactStore,
     *,
-    ledger_factory: Callable[[str], AbstractContextManager[Ledger]] = LedgerClient.from_environment,
+    ledger_factory: Callable[
+        [str], AbstractContextManager[Ledger]
+    ] = LedgerClient.from_environment,
     runner_factory: Callable[[], GraphRunner] = GraphRunner.from_environment,
 ) -> str:
     if actor.role != "admin":
@@ -113,7 +115,10 @@ def main(argv: list[str] | None = None) -> int:
         print("Base de données injoignable.", file=sys.stderr)
         return 2
     except (EOFError, KeyboardInterrupt, OSError, psycopg.Error):
-        print("Reprise interrompue. Vérifier PostgreSQL, Fabric et le stockage.", file=sys.stderr)
+        print(
+            "Reprise interrompue. Vérifier PostgreSQL, Fabric et le stockage.",
+            file=sys.stderr,
+        )
         return 1
     print(f"Artefact {artifact_id} réancré ; le cas a été remis en file.")
     return 0

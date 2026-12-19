@@ -117,7 +117,9 @@ def load_case_vectors(case_ref: str, vectors_root: Path = EXPORT_ROOT) -> CaseVe
         try:
             value = json.loads(encoded)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise ValueError(f"Manifeste non vérifiable pour l'artefact {kind}.") from exc
+            raise ValueError(
+                f"Manifeste non vérifiable pour l'artefact {kind}."
+            ) from exc
         if (
             not isinstance(value, dict)
             or canonical_manifest(value) != encoded
@@ -138,8 +140,10 @@ def load_case_vectors(case_ref: str, vectors_root: Path = EXPORT_ROOT) -> CaseVe
     if not isinstance(metadata, dict):
         raise ValueError("Identifiant des coefficients FIR absent ou invalide.")
     coef_id = metadata.get("fir_coef_id")
-    if not isinstance(coef_id, str) or len(coef_id) != 8 or any(
-        character not in "0123456789abcdef" for character in coef_id
+    if (
+        not isinstance(coef_id, str)
+        or len(coef_id) != 8
+        or any(character not in "0123456789abcdef" for character in coef_id)
     ):
         raise ValueError("Identifiant des coefficients FIR absent ou invalide.")
 
@@ -162,9 +166,8 @@ def load_case_vectors(case_ref: str, vectors_root: Path = EXPORT_ROOT) -> CaseVe
             data = (target / filename).read_bytes()
         except OSError as exc:
             raise ValueError(f"Vecteur FIR non vérifiable : {filename}.") from exc
-        if (
-            len(data) != descriptor.get("size")
-            or file_hash(data) != descriptor.get("sha256")
+        if len(data) != descriptor.get("size") or file_hash(data) != descriptor.get(
+            "sha256"
         ):
             raise ValueError(f"Vecteur FIR non vérifiable : {filename}.")
         vector_data[filename] = data
@@ -178,7 +181,9 @@ def load_case_vectors(case_ref: str, vectors_root: Path = EXPORT_ROOT) -> CaseVe
     )
 
 
-def verify_ledger_history(case: CaseVectors, ledger: Ledger) -> dict[str, dict[str, Any]]:
+def verify_ledger_history(
+    case: CaseVectors, ledger: Ledger
+) -> dict[str, dict[str, Any]]:
     try:
         records = ledger.get_case_history(case.case_ref)
     except LedgerUnavailable:
@@ -263,7 +268,9 @@ def run_coverify(
     }
 
 
-def write_report(result: dict[str, Any], report_root: Path = REPORT_ROOT) -> tuple[Path, Path]:
+def write_report(
+    result: dict[str, Any], report_root: Path = REPORT_ROOT
+) -> tuple[Path, Path]:
     timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     stem = f"{timestamp}-board-{result['case_ref']}"
     json_path, markdown_path = report_root / f"{stem}.json", report_root / f"{stem}.md"
@@ -366,17 +373,12 @@ def main(argv: list[str] | None = None) -> int:
             with board_client(args.port) as client:
                 result = run_coverify(case, ledger, client)
         report_path, _ = write_report(result, args.report_dir)
-        print(
-            f"VERSION {result['bitstream_version']} — COEF_ID {result['coef_id']}"
-        )
+        print(f"VERSION {result['bitstream_version']} — COEF_ID {result['coef_id']}")
         for item in result["hashes"]:
-            print(
-                f"{item['artifact_type']}: {item['expected']} / {item['obtained']}"
-            )
+            print(f"{item['artifact_type']}: {item['expected']} / {item['obtained']}")
         for item in result["derivations"]:
             print(
-                f"{item['lead']}: {item['expected_sha256']} / "
-                f"{item['obtained_sha256']}"
+                f"{item['lead']}: {item['expected_sha256']} / {item['obtained_sha256']}"
             )
         print(
             _verdict_line(

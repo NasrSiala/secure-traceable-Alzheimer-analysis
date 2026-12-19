@@ -41,9 +41,7 @@ class FakeCases:
 
 def test_reanchor_requires_an_admin() -> None:
     with pytest.raises(AuthError, match="Action non autorisée"):
-        reanchor.reanchor_case(
-            FakeCases(), OPERATOR, f"CASE-{uuid4()}", object()
-        )
+        reanchor.reanchor_case(FakeCases(), OPERATOR, f"CASE-{uuid4()}", object())
 
 
 def test_reanchor_reuses_the_saved_artifact_and_reopens_checkpoint(monkeypatch) -> None:

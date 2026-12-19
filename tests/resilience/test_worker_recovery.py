@@ -28,9 +28,7 @@ def test_interrupted_worker_resumes_checkpoint_without_duplicate_anchors(
 
     job = cases.claim_job("resilience-worker")
     assert job is not None
-    runner = GraphRunner(
-        cases, uploads, tools, agents={step: agent for step in STAGES}
-    )
+    runner = GraphRunner(cases, uploads, tools, agents={step: agent for step in STAGES})
     try:
         with pytest.raises(WorkerInterrupted):
             runner.run(job)

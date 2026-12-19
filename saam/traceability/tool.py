@@ -285,7 +285,12 @@ class TraceabilityTool:
         try:
             encoded = self.store.read(artifact_id, "manifest.json")
             manifest = json.loads(encoded)
-        except (DecryptionError, FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
+        except (
+            DecryptionError,
+            FileNotFoundError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+        ):
             raise IntegrityError("Manifeste non vérifiable.") from None
         if (
             not isinstance(manifest, dict)
@@ -314,9 +319,8 @@ class TraceabilityTool:
                 data = self.store.read(artifact_id, name)
             except (DecryptionError, FileNotFoundError):
                 raise IntegrityError("Fichier d'artefact non vérifiable.") from None
-            if (
-                len(data) != descriptor.get("size")
-                or file_hash(data) != descriptor.get("sha256")
+            if len(data) != descriptor.get("size") or file_hash(data) != descriptor.get(
+                "sha256"
             ):
                 raise IntegrityError("Fichier d'artefact non vérifiable.")
             files.append(ArtifactFile(name, descriptor["media_type"], data))
@@ -342,10 +346,9 @@ class TraceabilityTool:
                 metadata=metadata,
                 files=tuple(files),
             )
-            if (
-                artifact.manifest() != manifest
-                or timestamp.astimezone(UTC) != row["created_at"].astimezone(UTC)
-            ):
+            if artifact.manifest() != manifest or timestamp.astimezone(UTC) != row[
+                "created_at"
+            ].astimezone(UTC):
                 raise ValueError
         except (KeyError, TypeError, ValueError, OverflowError):
             raise IntegrityError("Manifeste non vérifiable.") from None

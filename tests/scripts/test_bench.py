@@ -41,7 +41,9 @@ def test_nearest_rank_rejects_invalid_inputs(samples, percentile) -> None:
 def test_selects_ten_distinct_fold_10_records(tmp_path: Path) -> None:
     rows = ["ecg_id,strat_fold,filename_hr"]
     for ecg_id in range(12, 0, -1):
-        rows.append(f"{ecg_id},{10 if ecg_id != 11 else 9},records500/00000/{ecg_id:05d}_hr")
+        rows.append(
+            f"{ecg_id},{10 if ecg_id != 11 else 9},records500/00000/{ecg_id:05d}_hr"
+        )
     (tmp_path / "ptbxl_database.csv").write_text(
         "\n".join(rows) + "\n", encoding="utf-8"
     )

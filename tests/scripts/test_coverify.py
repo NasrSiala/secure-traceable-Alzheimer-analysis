@@ -62,9 +62,7 @@ def exported_case(tmp_path: Path):
     source = np.zeros((12, 5000), dtype="<i2")
     source[:, 0] = np.arange(12, dtype="<i2")
     padded = np.concatenate((source, np.zeros((12, 55), dtype="<i2")), axis=1)
-    expected = np.stack([filter_decimate(row.tolist()) for row in padded]).astype(
-        "<i2"
-    )
+    expected = np.stack([filter_decimate(row.tolist()) for row in padded]).astype("<i2")
     vectors = {
         "fir_input.npy": _npy_bytes(source),
         "fir_stage.npy": _npy_bytes(expected),
@@ -147,7 +145,9 @@ def test_board_unreachable_exits_two_without_an_identical_verdict(
     monkeypatch.setattr(coverify, "LedgerClient", Factory)
     monkeypatch.setattr(coverify, "load_case_vectors", lambda *_: case)
     monkeypatch.setattr(coverify, "board_client", absent_board)
-    monkeypatch.setattr(coverify, "write_report", lambda result, *_: reports.append(result))
+    monkeypatch.setattr(
+        coverify, "write_report", lambda result, *_: reports.append(result)
+    )
 
     exit_code = coverify.main(
         ["--case", case_ref, "--target", "board", "--report-dir", str(tmp_path)]
@@ -192,8 +192,7 @@ def test_demo_step_uses_app_flow_success_copy_with_ps_model(
     output = capsys.readouterr()
     assert exit_code == 0
     assert (
-        "IDENTIQUE — la carte Zybo a recalculé exactement la même valeur."
-        in output.out
+        "IDENTIQUE — la carte Zybo a recalculé exactement la même valeur." in output.out
     )
 
 

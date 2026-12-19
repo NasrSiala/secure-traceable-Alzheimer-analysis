@@ -269,7 +269,9 @@ class CaseService:
         except ValueError:
             raise CaseNotFound("Cas introuvable.") from None
         with self.connect() as db:
-            row = db.execute("SELECT id FROM jobs WHERE case_id=%s", (identifier,)).fetchone()
+            row = db.execute(
+                "SELECT id FROM jobs WHERE case_id=%s", (identifier,)
+            ).fetchone()
         if row is None:
             raise CaseNotFound("Cas introuvable.")
         return str(row["id"])
