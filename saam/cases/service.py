@@ -263,6 +263,52 @@ class CaseService:
                 )
             return len(rows)
 
+    def job_id_for_case(self, case_id: str) -> str:
+        try:
+            identifier = str(UUID(case_id.removeprefix("CASE-")))
+        except ValueError:
+            raise CaseNotFound("Cas introuvable.") from None
+        with self.connect() as db:
+            row = db.execute("SELECT id FROM jobs WHERE case_id=%s", (identifier,)).fetchone()
+        if row is None:
+            raise CaseNotFound("Cas introuvable.")
+        return str(row["id"])
+
+    def requeue_case(self, case_id: str, *, expected_status: str = "erreur") -> str:
+        if expected_status not in {"erreur", "erreur_ancrage"}:
+            raise ValueError("Statut de reprise invalide.")
+        try:
+            identifier = str(UUID(case_id.removeprefix("CASE-")))
+        except ValueError:
+            raise CaseNotFound("Cas introuvable.") from None
+        with self.connect() as db:
+            db.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                (identifier,),
+            )
+            case = db.execute(
+                "SELECT status FROM cases WHERE id=%s FOR UPDATE", (identifier,)
+            ).fetchone()
+            if case is None:
+                raise CaseNotFound("Cas introuvable.")
+            if case["status"] != expected_status:
+                raise InvalidTransition("Le cas n'est pas dans un état reprenable.")
+            job = db.execute(
+                "SELECT id,status FROM jobs WHERE case_id=%s FOR UPDATE",
+                (identifier,),
+            ).fetchone()
+            if job is None or job["status"] != "echec":
+                raise InvalidTransition("Le job n'est pas en échec.")
+            db.execute(
+                "UPDATE cases SET status='en_attente',decision=NULL,error_message=NULL,completed_at=NULL WHERE id=%s",
+                (identifier,),
+            )
+            db.execute(
+                "UPDATE jobs SET status='en_file',attempts=0,locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,last_error=NULL WHERE id=%s",
+                (job["id"],),
+            )
+        return str(job["id"])
+
     def enforce_creation_rate(
         self, db: psycopg.Connection[dict[str, Any]], user_id: str
     ) -> None:

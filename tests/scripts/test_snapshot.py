@@ -19,6 +19,8 @@ from scripts.snapshot import (
     volume_command,
 )
 
+pytestmark = pytest.mark.fabric
+
 
 @pytest.fixture
 def recovery_stack():

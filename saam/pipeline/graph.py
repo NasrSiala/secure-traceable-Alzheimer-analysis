@@ -237,6 +237,42 @@ class GraphRunner:
             if close:
                 close()
 
+    def reopen_after_reanchor(
+        self, job_id: str, case_id: str, step: str, artifact_id: str
+    ) -> None:
+        if step not in STAGES:
+            raise ValueError("Étape d'ancrage inconnue.")
+        config: RunnableConfig = {"configurable": {"thread_id": job_id}}
+        snapshot = self.graph.get_state(config)
+        state = snapshot.values
+        artifacts = state.get("artifacts")
+        if (
+            state.get("case_id") != case_id
+            or not isinstance(artifacts, dict)
+            or artifacts.get(step) != artifact_id
+        ):
+            raise ValueError("Checkpoint incompatible avec l'artefact repris.")
+        expected_next = (
+            "finalization"
+            if step == "finalization"
+            else STAGES[STAGES.index(step) + 1]
+        )
+        if state.get("status") == "en_cours":
+            if expected_next not in snapshot.next:
+                raise ValueError("Checkpoint déjà repris à une autre étape.")
+            return
+        if state.get("status") != "erreur_ancrage":
+            raise ValueError("Le checkpoint n'est pas en erreur d'ancrage.")
+
+        resume_from = "explanation" if step == "finalization" else step
+        update: CaseState = {"status": "en_cours"}
+        if step != "finalization":
+            update["last_artifact_id"] = artifact_id
+        self.graph.update_state(config, update, as_node=resume_from)
+        resumed = self.graph.get_state(config)
+        if expected_next not in resumed.next:
+            raise ValueError("Le checkpoint n'a pas repris l'étape attendue.")
+
     def allocate(self, state: CaseState) -> CaseState:
         return {
             "artifacts": {step: str(uuid4()) for step in STAGES},

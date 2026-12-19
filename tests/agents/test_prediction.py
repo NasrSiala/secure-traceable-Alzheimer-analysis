@@ -64,6 +64,7 @@ def test_invalid_weights_are_rejected_even_if_they_were_registered():
         )
 
 
+@pytest.mark.fabric
 def test_registration_is_idempotent_and_modified_weights_are_rejected(
     postgres, migrated_database, tmp_path, model_bytes
 ):
