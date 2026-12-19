@@ -265,6 +265,102 @@ class TraceabilityTool:
             "Ancrage sur la blockchain impossible — résultat non émis."
         )
 
+    def reanchor(self, artifact_id: str) -> dict[str, Any]:
+        """Réessayer l'ancrage d'un artefact conservé, sans en changer l'identité."""
+        try:
+            if str(UUID(artifact_id)) != artifact_id:
+                raise ValueError
+        except ValueError:
+            raise ValueError("Identifiant d'artefact invalide.") from None
+        with psycopg.connect(self.database_url, row_factory=dict_row) as db:
+            row = db.execute(
+                "SELECT id,case_id,type,parent_artifact_id,sha256,created_by_agent,software_version,model_version,anchor_status,tx_id,created_at FROM artifacts WHERE id=%s",
+                (artifact_id,),
+            ).fetchone()
+        if row is None:
+            raise ValueError("Artefact introuvable.")
+        if row["anchor_status"] not in {"echec", "ancre"}:
+            raise ValueError("Seul un artefact en échec d'ancrage peut être repris.")
+
+        try:
+            encoded = self.store.read(artifact_id, "manifest.json")
+            manifest = json.loads(encoded)
+        except (
+            DecryptionError,
+            FileNotFoundError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+        ):
+            raise IntegrityError("Manifeste non vérifiable.") from None
+        if (
+            not isinstance(manifest, dict)
+            or canonical_manifest(manifest) != encoded
+            or file_hash(encoded) != row["sha256"]
+        ):
+            raise IntegrityError("Manifeste non vérifiable.")
+        metadata = manifest.get("metadata")
+        descriptors = manifest.get("files")
+        if not isinstance(metadata, dict) or not isinstance(descriptors, list):
+            raise IntegrityError("Manifeste non vérifiable.")
+
+        files: list[ArtifactFile] = []
+        seen_names: set[str] = set()
+        for descriptor in descriptors:
+            if (
+                not isinstance(descriptor, dict)
+                or not isinstance(descriptor.get("name"), str)
+                or not isinstance(descriptor.get("media_type"), str)
+                or descriptor["name"] in seen_names
+            ):
+                raise IntegrityError("Manifeste non vérifiable.")
+            name = descriptor["name"]
+            seen_names.add(name)
+            try:
+                data = self.store.read(artifact_id, name)
+            except (DecryptionError, FileNotFoundError):
+                raise IntegrityError("Fichier d'artefact non vérifiable.") from None
+            if len(data) != descriptor.get("size") or file_hash(data) != descriptor.get(
+                "sha256"
+            ):
+                raise IntegrityError("Fichier d'artefact non vérifiable.")
+            files.append(ArtifactFile(name, descriptor["media_type"], data))
+
+        created_at = manifest.get("created_at")
+        if not isinstance(created_at, str):
+            raise IntegrityError("Manifeste non vérifiable.")
+        try:
+            timestamp = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+            artifact = Artifact(
+                id=str(row["id"]),
+                case_id=str(row["case_id"]),
+                type=str(row["type"]),
+                agent=str(row["created_by_agent"]),
+                created_at=timestamp,
+                parent_id=(
+                    str(row["parent_artifact_id"])
+                    if row["parent_artifact_id"] is not None
+                    else None
+                ),
+                software_version=row["software_version"],
+                model_version=row["model_version"],
+                metadata=metadata,
+                files=tuple(files),
+            )
+            if artifact.manifest() != manifest or timestamp.astimezone(UTC) != row[
+                "created_at"
+            ].astimezone(UTC):
+                raise ValueError
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise IntegrityError("Manifeste non vérifiable.") from None
+
+        if row["anchor_status"] == "ancre":
+            record = self.ledger.get_record(artifact_id)
+            tx_id = self._proof(record, artifact, str(row["sha256"]))
+            if tx_id != row["tx_id"]:
+                raise AnchoringError("La preuve Fabric ne correspond pas à l'artefact.")
+            return row
+        return self.record(artifact)
+
     @staticmethod
     def _proof(record: dict[str, Any], artifact: Artifact, digest: str) -> str:
         if (

@@ -22,6 +22,7 @@ cases_client = test_cases_create.cases_client
 contract_gateway = test_pipeline_flow.contract_gateway
 
 
+@pytest.mark.fabric
 def test_demo_replays_three_times_without_input(
     cases_client, contract_gateway, postgres, migrated_database, tmp_path
 ):

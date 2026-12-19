@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """cocotb bench of fir_axi (T3.20, 2/2, IF-16).
 
 Needs GHDL and cocotb. `make -C hw/sim cocotb` runs this with the other cores.

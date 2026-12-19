@@ -17,6 +17,8 @@ from tests.api.conftest import auth_service as auth_service
 from tests.api.test_cases_create import cases_client as cases_client
 from tests.api.test_cases_create import headers, submit
 
+pytestmark = pytest.mark.fabric
+
 MODEL = "ecg-cnn1d"
 SHA256 = "a" * 64
 TX_ID = "b" * 64

@@ -1,0 +1,91 @@
+{
+  "architecture": "lightweight-1d-resnet",
+  "class_names": [
+    "NORM",
+    "MI",
+    "STTC",
+    "CD",
+    "HYP"
+  ],
+  "dataset": "PTB-XL",
+  "dataset_version": "1.0.3",
+  "examples_evaluated": 2198,
+  "excluded_records": {},
+  "fir_coef_id": "ca0e824c",
+  "fold": 10,
+  "fold_sizes": {
+    "test": 2198,
+    "train": 17418,
+    "validation": 2183
+  },
+  "metrics": {
+    "auc_by_class": {
+      "CD": 0.8909383173496077,
+      "HYP": 0.7815161504006056,
+      "MI": 0.8723731244483671,
+      "NORM": 0.9254228309811192,
+      "STTC": 0.919777227637782
+    },
+    "auc_macro": 0.8780055301634964,
+    "f1_by_class": {
+      "CD": 0.7036688617121355,
+      "HYP": 0.37017994858611825,
+      "MI": 0.6526508226691042,
+      "NORM": 0.8010869565217391,
+      "STTC": 0.669683257918552
+    },
+    "f1_macro": 0.6394539694815298,
+    "threshold": 0.5
+  },
+  "model": "ecg-cnn1d",
+  "target_auc_macro": 0.85,
+  "target_met": true,
+  "training_config": {
+    "architecture": "lightweight-1d-resnet",
+    "batch_size": 64,
+    "class_names": [
+      "NORM",
+      "MI",
+      "STTC",
+      "CD",
+      "HYP"
+    ],
+    "dataset": "PTB-XL",
+    "dataset_version": "1.0.3",
+    "deterministic_algorithms": true,
+    "epochs": 1,
+    "fir_coef_id": "ca0e824c",
+    "input_shape": [
+      12,
+      1000
+    ],
+    "learning_rate": 0.001,
+    "loss": "BCEWithLogitsLoss",
+    "model_parameters": 310613,
+    "optimizer": "Adam",
+    "preparation": "saam.dsp.prepare.prepare_ecg",
+    "rejected_records": {
+      "12722": "Cannot z-score a lead with zero standard deviation"
+    },
+    "seed": 20261116,
+    "train_folds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "validation_fold": 9
+  },
+  "training_reproducibility": {},
+  "version": "1.0.0",
+  "versions": {
+    "numpy": "2.4.6",
+    "python": "3.11.18",
+    "torch": "2.15.0+cpu"
+  },
+  "weights_sha256": "8d47eb8fb5d63bff6c9377a3304c493c73a70a1f519f865c78488a77ff8c334c"
+}

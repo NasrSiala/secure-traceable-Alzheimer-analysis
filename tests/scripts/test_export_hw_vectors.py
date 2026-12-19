@@ -23,6 +23,8 @@ from tests.api.conftest import PASSWORD
 from tests.api.conftest import auth_service as auth_service
 from tests.pipeline.test_traceability import setup as setup
 
+pytestmark = pytest.mark.fabric
+
 
 @pytest.fixture
 def anchored_case(setup, postgres, migrated_database):

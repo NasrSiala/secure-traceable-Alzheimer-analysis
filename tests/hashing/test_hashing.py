@@ -253,3 +253,22 @@ def test_non_mapping_metadata_is_rejected(manifest: dict) -> None:
     manifest["metadata"] = []
     with pytest.raises(ValueError):
         canonical_manifest(manifest)
+
+
+def test_role_i_manifest_does_not_mutate_quality_or_file_order(manifest: dict) -> None:
+    manifest["metadata"] = {"quality": 0.1234567}
+    original_file_names = [entry["name"] for entry in manifest["files"]]
+
+    result = json.loads(canonical_manifest(manifest))
+
+    assert result["metadata"]["quality"] == 0.123457
+    assert [entry["name"] for entry in result["files"]] == sorted(original_file_names)
+    assert manifest["metadata"]["quality"] == 0.1234567
+    assert [entry["name"] for entry in manifest["files"]] == original_file_names
+
+
+def test_role_i_binary_payload_after_buffer_conversion() -> None:
+    payload = b"signal\x00\xff"
+    assert file_hash(bytes(bytearray(payload))) == file_hash(payload)
+    with pytest.raises(ValueError, match="octets"):
+        file_hash("payload")  # type: ignore[arg-type]

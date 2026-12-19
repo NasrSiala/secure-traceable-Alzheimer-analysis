@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from saam.agents.ingestion import ingest_ecg
-from saam.agents.redaction import sanitize_report
+from saam.pipeline.agents.ingestion import ingest_ecg
+from saam.pipeline.agents.redaction import sanitize_report
 
 
 def test_redacts_name_after_professional_title():

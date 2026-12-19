@@ -25,9 +25,9 @@ from saam.identity.auth import AuthError, User
 from saam.pipeline.logs import list_for_case
 from saam.registry import active_refs
 from saam.traceability import UploadStaging, upload_text
+from saam.traceability.pseudonymization import ECG_LEADS, pseudonymize_upload
 
 LIMIT = 20 * 1024 * 1024
-LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
 FORMATS = "Formats acceptés : .hea + .dat, .csv ; rapport : .txt."
 
 
@@ -43,6 +43,7 @@ class ValidatedUpload:
     ecg_format: str
     sampling_hz: int
     has_report: bool
+    removed_fields: tuple[str, ...] = ()
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -119,7 +120,7 @@ def parse_upload(content_type: str, body: bytes) -> ValidatedUpload:
             ) from None
         try:
             rows = csv.reader(io.StringIO(ecg[0][1].decode("utf-8-sig"), newline=""))
-            if next(rows, []) != LEADS:
+            if tuple(next(rows, ())) != ECG_LEADS:
                 raise ValueError
             count = 0
             for row in rows:
@@ -166,21 +167,13 @@ def parse_upload(content_type: str, body: bytes) -> ValidatedUpload:
             ):
                 raise ValueError
             samples = int(header[3])
-            header[0] = "ecg"
-            lines[0] = " ".join(header)
-            for index in range(1, 13):
-                signal = lines[index].split()
-                if len(signal) < 2:
-                    raise ValueError
-                signal[0] = "ecg.dat"
-                lines[index] = " ".join(signal)
         except (ValueError, IndexError, UnicodeError, OverflowError):
             raise UploadError(FORMATS) from None
         if samples < sampling * 10:
             raise UploadError("L'enregistrement doit durer au moins 10 secondes.")
         if not grouped[".dat"][1]:
             raise UploadError(FORMATS)
-        files["ecg.hea"] = ("text/plain", upload_text("\n".join(lines) + "\n"))
+        files["ecg.hea"] = ("text/plain", grouped[".hea"][1])
         files["ecg.dat"] = ("application/octet-stream", grouped[".dat"][1])
         ecg_format = "wfdb"
     if len(reports) > 1 or (reports and "report_text" in fields):
@@ -197,7 +190,13 @@ def parse_upload(content_type: str, body: bytes) -> ValidatedUpload:
         raise UploadError("Rapport trop long (10 000 caractères max).", "report")
     if report:
         files["report.txt"] = ("text/plain", upload_text(report))
-    return ValidatedUpload(files, ecg_format, sampling, bool(report))
+    try:
+        files, removed_fields = pseudonymize_upload(files)
+    except ValueError:
+        raise UploadError(FORMATS) from None
+    return ValidatedUpload(
+        files, ecg_format, sampling, bool(report), tuple(sorted(removed_fields))
+    )
 
 
 def persist_case(app: FastAPI, user: User, upload: ValidatedUpload) -> dict[str, Any]:
@@ -210,7 +209,11 @@ def persist_case(app: FastAPI, user: User, upload: ValidatedUpload) -> dict[str,
             cases.enforce_creation_rate(db, user.id)
             model_id, config_id = active_refs(db)
             staged = True
-            staging.stage(case_id, upload.files, upload.summary())
+            staging.stage(
+                case_id,
+                upload.files,
+                upload.summary() | {"removed_fields": list(upload.removed_fields)},
+            )
             result = cases.create_case(
                 db,
                 case_id=case_id,

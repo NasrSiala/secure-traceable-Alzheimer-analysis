@@ -1,18 +1,23 @@
 """T3.5 : graphe et checkpoints PostgreSQL réels, crypto réelle, ledger injecté."""
 
+import io
 import json
+import math
 import os
 import threading
 from dataclasses import replace
+from functools import partial
 from types import SimpleNamespace
 from uuid import uuid4
 
+import numpy as np
 import psycopg
 import pytest
 from psycopg.rows import dict_row
 
 from saam.cases import CaseService, InvalidTransition
 from saam.pipeline import worker
+from saam.pipeline.agents.preparation import preparation_agent
 from saam.pipeline.graph import (
     STAGES,
     AgentOutput,
@@ -23,7 +28,7 @@ from saam.pipeline.graph import (
 from saam.pipeline.logs import list_for_case
 from saam.storage import ArtifactStore
 from saam.traceability import TraceabilityTool, UploadStaging
-from tests.api.test_cases_create import csv_bytes
+from tests.api.test_cases_create import LEADS, csv_bytes
 from tests.pipeline.test_traceability import MemoryLedger
 
 
@@ -96,6 +101,40 @@ def test_seven_nodes_seven_anchored_artifacts_and_logs(pipeline):
     assert [row["agent"] for row in logs] == list(STAGES)
     assert all(row["status"] == "succes" and row["duration_ms"] >= 0 for row in logs)
     assert cases.get_case(case_id)["decision"] == "revision_requise"
+
+
+def test_existing_queued_case_is_pseudonymized_before_recording(pipeline):
+    cases, uploads, tools, ledger, case_id = pipeline
+    uploads.stage(
+        case_id,
+        {
+            "ecg.csv": ("text/csv", csv_bytes()),
+            "report.txt": (
+                "text/plain",
+                b"Patient Name: Camille Exemple\nRythme sinusal.",
+            ),
+        },
+        {"ecg_format": "csv", "sampling_hz": 100, "has_report": True},
+    )
+    runner = GraphRunner(cases, uploads, tools)
+    try:
+        result = runner.run(cases.claim_job("worker-one"))
+    finally:
+        runner.close()
+
+    assert result["status"] == "termine"
+    original = tools["ingestion"]
+    artifact_id = result["artifacts"]["ingestion"]
+    assert original.read(artifact_id, "report.txt").decode() == (
+        "Patient Name: [ANONYMISÉ]\nRythme sinusal."
+    )
+    assert original.read_manifest(artifact_id)["metadata"] == {
+        "ecg_format": "csv",
+        "sampling_hz": 100,
+        "removed_fields": ["report_identifiers"],
+    }
+    assert "Camille Exemple" not in str(ledger.records)
+    assert "Camille Exemple" not in str(list_for_case(cases.database_url, case_id))
 
 
 @pytest.mark.parametrize("failed_step", STAGES)
@@ -385,3 +424,65 @@ def test_crash_after_anchor_and_log_before_checkpoint_replays_without_duplicates
     assert len(ledger.records) == 7
     logs = list_for_case(cases.database_url, case_id)
     assert [row["agent"] for row in logs] == list(STAGES)
+
+
+@pytest.mark.parametrize("mode", ["valid", "insufficient", "invalid"])
+def test_worker_uses_real_preparation_and_anchors_processed_files(pipeline, mode):
+    cases, uploads, tools, _ledger, case_id = pipeline
+    rows = [LEADS]
+    for index in range(1000):
+        row = [str(math.sin(index / 12 + lead)) for lead in range(12)]
+        if mode == "insufficient" and index < 150:
+            row[0] = "NaN"
+        if mode == "invalid" and index == 90:
+            row[0] = "unreadable-synthetic-value"
+        rows.append(",".join(row))
+    uploads.stage(
+        case_id,
+        {"ecg.csv": ("text/csv", ("\n".join(rows) + "\n").encode())},
+        {"ecg_format": "csv", "sampling_hz": 100, "has_report": False},
+    )
+    runner = GraphRunner(
+        cases,
+        uploads,
+        tools,
+        agents={"preparation": partial(preparation_agent, cases=cases)},
+    )
+    try:
+        result = runner.run(cases.claim_job("preparation-test"))
+    finally:
+        runner.close()
+
+    assert result["status"] == "termine"
+    logs = {row["agent"]: row for row in list_for_case(cases.database_url, case_id)}
+    if mode == "invalid":
+        assert result["decision"] == "rejete"
+        assert logs["preparation"]["message"] == "préparation impossible"
+        assert logs["preparation"]["status"] == "echec"
+        assert logs["features"]["status"] == "ignore"
+        return
+
+    assert result["decision"] == "revision_requise"
+    reference = result["artifacts"]["preparation"]
+    original = tools["preparation"]
+    manifest = original.read_manifest(reference)
+    report = json.loads(original.read(reference, "processing_report.json"))
+    names = {entry["name"] for entry in manifest["files"]}
+    if mode == "insufficient":
+        assert names == {"processing_report.json"}
+        assert report["status"] == "quality_insufficient"
+        assert report["quality_score"] == pytest.approx(0.85)
+        assert logs["prediction"]["status"] == "ignore"
+        return
+
+    shapes = {
+        "fir_input.npy": (12, 5000),
+        "fir_stage.npy": (12, 1011),
+        "signal.npy": (12, 1000),
+    }
+    assert names == {"processing_report.json", *shapes}
+    assert report["fir_coef_id"] == "b6d7a73a"
+    assert manifest["metadata"]["fir_coef_id"] == "b6d7a73a"
+    for name, shape in shapes.items():
+        array = np.load(io.BytesIO(original.read(reference, name)), allow_pickle=False)
+        assert array.shape == shape

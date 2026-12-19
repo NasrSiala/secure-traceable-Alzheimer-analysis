@@ -8,7 +8,7 @@ from time import monotonic
 from typing import Literal
 
 from saam.cases import CaseService
-from saam.ledger import LedgerClient, LedgerError, LedgerUnavailable, RecordNotFound
+from saam.ledger import Ledger, LedgerError, LedgerUnavailable, RecordNotFound
 from saam.ledger.client import UUID_PATTERN
 from saam.traceability import ArtifactReader, IntegrityError
 
@@ -37,7 +37,7 @@ class VerificationItem:
 
 class CaseVerifier:
     def __init__(
-        self, cases: CaseService, reader: ArtifactReader, ledger: LedgerClient
+        self, cases: CaseService, reader: ArtifactReader, ledger: Ledger
     ) -> None:
         self.cases = cases
         self.reader = reader
